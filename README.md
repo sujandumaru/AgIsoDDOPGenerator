@@ -12,6 +12,24 @@ This program lets you create, open, check and edit a DDOP without writing code, 
 
 It is for implement and firmware developers who need a DDOP for their ECU, for [AgOpenGPS](https://github.com/AgOpenGPS-Official/AgOpenGPS) and [AOG-TaskController](https://github.com/AgOpenGPS-Official/AOG-TaskController) users who want to see what an implement sent, and for anyone learning how ISOBUS task control describes a machine.
 
+### Quick start
+
+Download the build for your system from the [releases page](https://github.com/Open-Agriculture/AgIsoDDOPGenerator/releases) (setup notes are under [Releases](#releases)), or [build it yourself](#compilation). Then pick the path that fits you:
+
+* **Building implement firmware:** start from **File → New** or open `examples/EXAMPLE.ddop`, run **Edit → Check for Errors** and save. [Using a DDOP in your implement's firmware](docs/firmware.md) shows how to load the saved bytes with AgIsoStack++.
+* **Debugging an implement on AOG-TaskController:** open the DDOP that AOG-TaskController saved when the implement connected. [Debugging an implement with AOG-TaskController](docs/debugging-with-aog-tc.md) says where to find it and what to look at.
+* **Learning how a DDOP works:** open `examples/EXAMPLE.ddop`, a sprayer with one 16-section boom, and expand it in the object tree. AgIsoStack++'s [Task Controller Basics](https://agisostack-plus-plus.readthedocs.io/en/latest/Tutorials/Task%20Controller%20Basics.html) tutorial explains what each object is for.
+
+![Expanding the example sprayer's boom in the object tree and opening its Section Layout](docs/images/tour.gif)
+
+**View → Section Layout** draws the sections across the implement, and **Edit → Check for Errors** lists what a TC would reject or read differently:
+
+![The Section Layout window showing the example boom's 16 sections](docs/images/section-layout.png)
+
+![A Check for Errors report warning that two device elements share element number 1](docs/images/check-for-errors.png)
+
+Have you loaded a DDOP from this editor on a real terminal or TC? Please [open an issue](https://github.com/Open-Agriculture/AgIsoDDOPGenerator/issues) saying which one and which software version, so others know what works.
+
 ### Features
 
 * Supports dynamically editing any DDOP or creating one from scratch
