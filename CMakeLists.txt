@@ -46,6 +46,7 @@ target_sources(
           src/ddop_validator.cpp
           src/ddop_file.cpp
           src/ddop_summary.cpp
+          src/pool_snapshot.cpp
           src/recent_files.cpp
           src/task_data_import.cpp
           submodules/imgui/imgui.cpp

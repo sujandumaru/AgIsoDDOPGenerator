@@ -19,6 +19,7 @@
 #include "isobus/isobus/can_constants.hpp"
 #include "isobus/isobus/isobus_data_dictionary.hpp"
 #include "logsink.hpp"
+#include "pool_snapshot.hpp"
 #include "recent_files.hpp"
 #include "section_layout.hpp"
 #include "task_data_import.hpp"
@@ -289,6 +290,8 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 			}
 		}
 
+		track_pool_edits();
+
 		// Rendering
 		ImGui::Render();
 		glViewport(0, 0, static_cast<int>(lIO.DisplaySize.x), static_cast<int>(lIO.DisplaySize.y));
@@ -323,6 +326,24 @@ bool DDOPGeneratorGUI::render_menu_bar()
 	bool shouldShowNewDDOP = false;
 	bool shouldShowAbout = false;
 
+	// Leave Ctrl+Z to a text field while one is being typed in, so it undoes the typing there,
+	// and don't change the pool behind an open popup.
+	const bool editShortcutsAllowed = (false == ImGui::GetIO().WantTextInput) &&
+	  (false == ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+	if (editShortcutsAllowed)
+	{
+		if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal) && can_undo())
+		{
+			undo_pool_edit();
+		}
+		else if ((ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, ImGuiInputFlags_RouteGlobal) ||
+		          ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal)) &&
+		         can_redo())
+		{
+			redo_pool_edit();
+		}
+	}
+
 	if (true == ImGui::BeginMainMenuBar())
 	{
 		if (true == ImGui::BeginMenu("File"))
@@ -338,6 +359,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 				lastFileName.clear();
 				currentObjectPool.reset();
 				currentPoolValid = false;
+				reset_undo_history();
 				currentObjectPool = std::make_unique<isobus::DeviceDescriptorObjectPool>();
 
 				currentObjectPool->add_device("New Device",
@@ -448,6 +470,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 				lastFileName.clear();
 				currentObjectPool.reset();
 				currentPoolValid = false;
+				reset_undo_history();
 			}
 			if (saveDisabled)
 			{
@@ -465,6 +488,15 @@ bool DDOPGeneratorGUI::render_menu_bar()
 
 		if (true == ImGui::BeginMenu("Edit"))
 		{
+			if (true == ImGui::MenuItem("Undo", "Undo the last change (Ctrl+Z)", false, can_undo()))
+			{
+				undo_pool_edit();
+			}
+			if (true == ImGui::MenuItem("Redo", "Redo the last undone change (Ctrl+Y)", false, can_redo()))
+			{
+				redo_pool_edit();
+			}
+			ImGui::Separator();
 			if (true == ImGui::MenuItem("Check for Errors", "Check the DDOP against the ISO 11783-10 rules a TC applies", false, currentPoolValid))
 			{
 				if ((nullptr != currentObjectPool) && currentPoolValid)
@@ -912,6 +944,7 @@ void DDOPGeneratorGUI::render_open_file_menu()
 					currentObjectPool = std::move(opened.pool);
 					selectedObjectID = 0xFFFF;
 					currentPoolValid = true;
+					reset_undo_history();
 					lastFileName = selectedFileToRead;
 					remember_recent_file(selectedFileToRead);
 				}
@@ -959,6 +992,7 @@ void DDOPGeneratorGUI::render_open_file_menu()
 			currentObjectPool = std::move(importedPool);
 			selectedObjectID = 0xFFFF;
 			currentPoolValid = true;
+			reset_undo_history();
 			lastFileName.clear();
 		}
 		else
@@ -2025,6 +2059,14 @@ void DDOPGeneratorGUI::render_device_presentation_components(std::shared_ptr<iso
 
 void DDOPGeneratorGUI::on_selected_object_changed(std::shared_ptr<isobus::task_controller_object::Object> newObject)
 {
+	if ((nullptr != currentObjectPool) && currentPoolValid && (nullptr != undoBaseline))
+	{
+		// Picking another object finishes the edit in progress, and the settings panel may tidy up
+		// the newly picked object's values on its own (such as unused label bytes), which is not an edit.
+		commit_pool_edit();
+		framesToAbsorbPoolChanges = 2;
+	}
+
 	memset(designatorBuffer, 0, sizeof(designatorBuffer));
 	memcpy(designatorBuffer, newObject->get_designator().c_str(), newObject->get_designator().length() <= 128 ? newObject->get_designator().length() : 128);
 	objectIDBuffer = newObject->get_object_id();
@@ -2661,4 +2703,150 @@ std::uint16_t DDOPGeneratorGUI::get_first_unused_id() const
 		retVal = 0xFFFF;
 	}
 	return retVal;
+}
+
+void DDOPGeneratorGUI::reset_undo_history()
+{
+	undoHistory.clear();
+	undoBaseline.reset();
+	uncommittedEdit = false;
+	undoUnavailable = false;
+	framesToAbsorbPoolChanges = 0;
+}
+
+void DDOPGeneratorGUI::commit_pool_edit()
+{
+	if ((nullptr == currentObjectPool) || (!currentPoolValid) || (nullptr == undoBaseline))
+	{
+		return;
+	}
+
+	if (!object_pools_match(*undoBaseline, *currentObjectPool))
+	{
+		auto afterEdit = copy_object_pool(*currentObjectPool);
+		if (nullptr == afterEdit)
+		{
+			// This pool can't be copied, so stop offering undo for it rather than restore something wrong
+			undoHistory.clear();
+			undoBaseline.reset();
+			undoUnavailable = true;
+			return;
+		}
+		undoHistory.record(std::move(undoBaseline));
+		undoBaseline = std::move(afterEdit);
+	}
+	uncommittedEdit = false;
+}
+
+void DDOPGeneratorGUI::track_pool_edits()
+{
+	if ((nullptr == currentObjectPool) || (!currentPoolValid) || undoUnavailable)
+	{
+		return;
+	}
+
+	if (nullptr == undoBaseline)
+	{
+		undoBaseline = copy_object_pool(*currentObjectPool);
+		undoUnavailable = (nullptr == undoBaseline);
+		uncommittedEdit = false;
+		return;
+	}
+
+	const bool editingAField = ImGui::IsAnyItemActive();
+
+	if (framesToAbsorbPoolChanges > 0)
+	{
+		framesToAbsorbPoolChanges--;
+		if ((!editingAField) && (!object_pools_match(*undoBaseline, *currentObjectPool)))
+		{
+			auto tidied = copy_object_pool(*currentObjectPool);
+			if (nullptr != tidied)
+			{
+				undoBaseline = std::move(tidied);
+			}
+		}
+		return;
+	}
+
+	if (object_pools_match(*undoBaseline, *currentObjectPool))
+	{
+		uncommittedEdit = false;
+	}
+	else if (editingAField)
+	{
+		// Wait until the field is let go, so one finished edit is one undo step
+		uncommittedEdit = true;
+	}
+	else
+	{
+		commit_pool_edit();
+	}
+}
+
+bool DDOPGeneratorGUI::can_undo() const
+{
+	return (nullptr != currentObjectPool) && currentPoolValid && (!readOnly) && (nullptr != undoBaseline) &&
+	  (uncommittedEdit || undoHistory.can_undo());
+}
+
+bool DDOPGeneratorGUI::can_redo() const
+{
+	return (nullptr != currentObjectPool) && currentPoolValid && (!readOnly) && (nullptr != undoBaseline) &&
+	  (!uncommittedEdit) && undoHistory.can_redo();
+}
+
+void DDOPGeneratorGUI::undo_pool_edit()
+{
+	if (!can_undo())
+	{
+		return;
+	}
+	commit_pool_edit();
+	if ((nullptr == undoBaseline) || (!undoHistory.can_undo()))
+	{
+		return;
+	}
+	restore_pool(undoHistory.undo(std::move(undoBaseline)));
+}
+
+void DDOPGeneratorGUI::redo_pool_edit()
+{
+	if (!can_redo())
+	{
+		return;
+	}
+	restore_pool(undoHistory.redo(std::move(undoBaseline)));
+}
+
+void DDOPGeneratorGUI::restore_pool(std::unique_ptr<isobus::DeviceDescriptorObjectPool> pool)
+{
+	const auto version = currentObjectPool->get_task_controller_compatibility_level();
+	auto workingCopy = copy_object_pool(*pool);
+	if (nullptr != workingCopy)
+	{
+		currentObjectPool = std::move(workingCopy);
+		undoBaseline = std::move(pool);
+		undoBaseline->set_task_controller_compatibility_level(version);
+	}
+	else
+	{
+		// Shouldn't happen for a pool that was copied before, but keep the restored pool and stop offering undo
+		currentObjectPool = std::move(pool);
+		undoHistory.clear();
+		undoUnavailable = true;
+	}
+	currentObjectPool->set_task_controller_compatibility_level(version);
+	uncommittedEdit = false;
+
+	// The edit fields hold the values from before, and would write them straight back into the pool
+	auto selectedObject = currentObjectPool->get_object_by_id(selectedObjectID);
+	if (nullptr != selectedObject)
+	{
+		on_selected_object_changed(selectedObject);
+	}
+	else
+	{
+		selectedObjectID = 0xFFFF;
+	}
 }

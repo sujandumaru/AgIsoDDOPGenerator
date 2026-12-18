@@ -12,6 +12,7 @@
 #include "ddop_validator.hpp"
 #include "isobus/isobus/isobus_device_descriptor_object_pool.hpp"
 #include "isobus/isobus/isobus_language_command_interface.hpp"
+#include "undo_history.hpp"
 
 #include <memory>
 #include <mutex>
@@ -86,6 +87,14 @@ private:
 	void render_summary();
 	const std::array<std::uint8_t, 7> generate_localization_label();
 	std::uint16_t get_first_unused_id() const;
+	void reset_undo_history();
+	void commit_pool_edit();
+	void track_pool_edits();
+	bool can_undo() const;
+	bool can_redo() const;
+	void undo_pool_edit();
+	void redo_pool_edit();
+	void restore_pool(std::unique_ptr<isobus::DeviceDescriptorObjectPool> pool);
 
 	std::string languageCode;
 	isobus::LanguageCommandInterface::DecimalSymbols decimalSymbol = isobus::LanguageCommandInterface::DecimalSymbols::Point;
@@ -101,6 +110,8 @@ private:
 	isobus::LanguageCommandInterface::UnitSystem genericUnitSystem = isobus::LanguageCommandInterface::UnitSystem::Metric;
 
 	std::unique_ptr<isobus::DeviceDescriptorObjectPool> currentObjectPool;
+	UndoHistory<std::unique_ptr<isobus::DeviceDescriptorObjectPool>> undoHistory; ///< Copies of the pool before and after each finished edit
+	std::unique_ptr<isobus::DeviceDescriptorObjectPool> undoBaseline; ///< A copy of the pool as of the last recorded edit, null until the pool is tracked
 	std::shared_ptr<FileDialogHandoff> fileDialogHandoff; // Set while a dialog is open
 	std::vector<std::uint8_t> loadedIopData;
 	char designatorBuffer[129] = { 0 };
@@ -129,6 +140,7 @@ private:
 	int numberDecimalsBuffer = 0;
 	int offsetBuffer = 0;
 	int addChildComboIndex = 0;
+	int framesToAbsorbPoolChanges = 0; ///< While above 0, changes the settings panel makes on its own after a selection are not recorded as edits
 	float scaleBuffer = 0.0f;
 	std::uint16_t selectedObjectID = 0xFFFF;
 	std::uint8_t fileDialogVersion = 3;
@@ -140,6 +152,8 @@ private:
 	bool showSummary = false;
 	bool readOnly = false; ///< When true, the selected object's settings and the Create Object menu are disabled, and Save cannot overwrite the file
 	bool currentPoolValid = false;
+	bool uncommittedEdit = false; ///< True while a field is being edited and the change is not recorded yet
+	bool undoUnavailable = false; ///< True if the pool could not be copied, so edits to it cannot be undone
 };
 
 #endif // GUI_HPP
