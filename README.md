@@ -29,7 +29,7 @@ When used in combination with AgIsoStack (or any other TC client), it provides a
 
 The left pane is the object tree, and whatever you select in it is edited in the right pane. **Create Object** adds a device element, process data, property or value presentation, and a device element gains children by referencing objects that already exist.
 
-**Edit → Check for Errors** serializes the pool and reports what a task controller would reject, including device elements that share an element number. **File → Save** writes the binary DDOP, and **File → Export as ISOXML** writes the same pool as a TASKDATA.XML.
+**Edit → Check for Errors** serializes the pool and reports what a task controller would reject, including device elements that share an element number. It also warns about pools that are valid but that real task controllers handle badly, such as a pool changed since it was opened that keeps its structure label, or sections with no width. [Tested with](docs/TESTED_WITH.md) lists where each of those comes from and which task controllers people have tried. **File → Save** writes the binary DDOP, and **File → Export as ISOXML** writes the same pool as a TASKDATA.XML.
 
 ### TC version 3 or 4
 
