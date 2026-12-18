@@ -65,3 +65,12 @@ target_include_directories(recent_files_test
                            PRIVATE "${PROJECT_SOURCE_DIR}/include")
 
 add_test(NAME recent_files COMMAND recent_files_test)
+
+add_executable(browser_files_test browser_files_test.cpp
+                                  "${PROJECT_SOURCE_DIR}/src/browser_files.cpp")
+set_property(TARGET browser_files_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET browser_files_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_include_directories(browser_files_test
+                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
+
+add_test(NAME browser_files COMMAND browser_files_test)
