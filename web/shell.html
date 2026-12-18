@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgIsoStack DDOP Generator</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #738c99; color: #fff; font-family: sans-serif; }
+    #status { padding: 2em; font-size: 1.1em; }
+    canvas { display: block; outline: none; }
+  </style>
+</head>
+<body>
+  <div id="status">Loading the DDOP Generator...</div>
+  <noscript><p>The DDOP Generator needs JavaScript and WebGL 2 to run in a browser.</p></noscript>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <script>
+    var statusElement = document.getElementById('status');
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      print: function(text) { console.log(text); },
+      printErr: function(text) { console.error(text); },
+      setStatus: function(text) {
+        if (text) {
+          statusElement.textContent = text;
+        }
+      },
+      onAbort: function(what) {
+        statusElement.textContent = 'The DDOP Generator stopped: ' + what +
+          '. It needs a browser with WebGL 2, such as a current Chrome, Firefox, Edge or Safari.';
+      }
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

@@ -26,9 +26,15 @@ if(CPack_CMake_INCLUDED EQUAL 1)
   include(CPack)
 endif()
 
-set(THREADS_PREFER_PTHREAD_FLAG ON)
-find_package(Threads REQUIRED)
-find_package(OpenGL REQUIRED)
+# The browser build gets WebGL from Emscripten, and builds without -pthread so
+# the page runs without the cross-origin isolation headers GitHub Pages can't
+# send. The stack's mutexes then compile to no-ops, which is safe because the
+# editor never starts a thread.
+if(NOT EMSCRIPTEN)
+  set(THREADS_PREFER_PTHREAD_FLAG ON)
+  find_package(Threads REQUIRED)
+  find_package(OpenGL REQUIRED)
+endif()
 
 set(BUILD_TESTING OFF)
 add_subdirectory(submodules/agisostack)
@@ -64,12 +70,27 @@ target_include_directories(AgIsoDDOPGenerator PUBLIC "include" submodules/imgui
                                                      submodules/imgui/backends)
 
 target_link_libraries(
-  AgIsoDDOPGenerator
-  PRIVATE isobus::Isobus isobus::Utility OpenGL::GL SDL3::SDL3-static
-          tinyxml2::tinyxml2 ${CMAKE_DL_LIBS})
+  AgIsoDDOPGenerator PRIVATE isobus::Isobus isobus::Utility SDL3::SDL3-static
+                             tinyxml2::tinyxml2 ${CMAKE_DL_LIBS})
 
-enable_testing()
-add_subdirectory(test)
+if(EMSCRIPTEN)
+  # Build a page, AgIsoDDOPGenerator.html, around web/shell.html, with the .js
+  # and .wasm files beside it.
+  set_target_properties(AgIsoDDOPGenerator PROPERTIES SUFFIX ".html")
+  target_link_options(
+    AgIsoDDOPGenerator PRIVATE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+    -sALLOW_MEMORY_GROWTH=1 "--shell-file=${PROJECT_SOURCE_DIR}/web/shell.html")
+  set_property(
+    TARGET AgIsoDDOPGenerator
+    APPEND
+    PROPERTY LINK_DEPENDS "${PROJECT_SOURCE_DIR}/web/shell.html")
+else()
+  target_link_libraries(AgIsoDDOPGenerator PRIVATE OpenGL::GL)
+
+  # The tests run on the build machine, which a browser build is not
+  enable_testing()
+  add_subdirectory(test)
+endif()
 
 install(TARGETS AgIsoDDOPGenerator RUNTIME DESTINATION bin)
 

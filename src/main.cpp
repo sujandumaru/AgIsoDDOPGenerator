@@ -18,7 +18,12 @@
 
 int main(int aArgCount, char *apArgValues[])
 {
+#ifdef __EMSCRIPTEN__
+	// In a browser, start() hands the loop to the page and main's stack frame goes away, so the GUI must outlive it
+	static DDOPGeneratorGUI GUI;
+#else
 	DDOPGeneratorGUI GUI;
+#endif
 
 	GUI.start((2 <= aArgCount) ? apArgValues[1] : "");
 

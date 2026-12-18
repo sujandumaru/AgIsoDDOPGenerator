@@ -9,6 +9,9 @@
 #include "gui.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "ddop_file.hpp"
 #include "ddop_summary.hpp"
 #include "ddop_validator.hpp"
@@ -69,10 +72,16 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 		return;
 	}
 
+#ifdef __EMSCRIPTEN__
+	// The browser owns the loop and calls one frame per animation frame. This call does not return,
+	// and the page simply stops when the tab is closed, so shutdown() is never needed.
+	emscripten_set_main_loop_arg([](void *gui) { static_cast<DDOPGeneratorGUI *>(gui)->run_frame(); }, this, 0, true);
+#else
 	while (run_frame())
 	{
 	}
 	shutdown();
+#endif
 }
 
 bool DDOPGeneratorGUI::init(const std::string &fileToOpen)
@@ -87,7 +96,14 @@ bool DDOPGeneratorGUI::init(const std::string &fileToOpen)
 	}
 
 	// Decide GL+GLSL versions
-#if defined(IMGUI_IMPL_OPENGL_ES2)
+#if defined(__EMSCRIPTEN__)
+	// WebGL 2, which is GL ES 3.0 + GLSL 300 es
+	const char *glsl_version = "#version 300 es";
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#elif defined(IMGUI_IMPL_OPENGL_ES2)
 	// GL ES 2.0 + GLSL 100
 	const char *glsl_version = "#version 100";
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
@@ -127,7 +143,12 @@ bool DDOPGeneratorGUI::init(const std::string &fileToOpen)
 		lWindowWidth = SDL_min(lWindowWidth, lUsableBounds.w * 9 / 10);
 		lWindowHeight = SDL_min(lWindowHeight, lUsableBounds.h * 9 / 10);
 	}
-	window = SDL_CreateWindow("AgIsoStack DDOP Generator", lWindowWidth, lWindowHeight, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+	SDL_WindowFlags lWindowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#ifdef __EMSCRIPTEN__
+	// In a browser the canvas takes the whole page and follows the tab's size
+	lWindowFlags |= SDL_WINDOW_FILL_DOCUMENT;
+#endif
+	window = SDL_CreateWindow("AgIsoStack DDOP Generator", lWindowWidth, lWindowHeight, lWindowFlags);
 	SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 	SDL_Surface *lpIconSurface = SDL_CreateSurfaceFrom(ICON_WIDTH, ICON_HEIGHT, SDL_PIXELFORMAT_RGBA32, const_cast<unsigned char *>(ICON_RGBA), ICON_WIDTH * 4);
 
@@ -346,10 +367,13 @@ bool DDOPGeneratorGUI::render_menu_bar()
 	{
 		if (true == ImGui::BeginMenu("File"))
 		{
+#ifndef __EMSCRIPTEN__
+			// A web page is closed with its tab, and quitting would only leave a frozen canvas
 			if (ImGui::MenuItem("Quit", "Exit gracefully"))
 			{
 				retVal = true;
 			}
+#endif
 			if (ImGui::MenuItem("New", "Create a new DDOP", false, nullptr == fileDialogHandoff))
 			{
 				shouldShowNewDDOP = true;
