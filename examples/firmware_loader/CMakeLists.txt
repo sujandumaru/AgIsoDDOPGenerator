@@ -45,3 +45,8 @@ target_include_directories(
                           "${CMAKE_CURRENT_SOURCE_DIR}/generated")
 target_link_libraries(sprayer_firmware PUBLIC isobus::Isobus isobus::Utility
                                               Threads::Threads)
+
+add_executable(firmware_loader main.cpp)
+set_target_properties(firmware_loader PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(firmware_loader PRIVATE sprayer_firmware
+                                              isobus::HardwareIntegration)
