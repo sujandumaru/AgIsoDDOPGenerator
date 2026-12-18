@@ -1,12 +1,8 @@
 foreach(test_target example_pool_test task_data_import_test)
-  add_executable(${test_target} ${test_target}.cpp
-                                ${PROJECT_SOURCE_DIR}/src/task_data_import.cpp)
+  add_executable(${test_target} ${test_target}.cpp)
   set_property(TARGET ${test_target} PROPERTY CXX_STANDARD 17)
   set_property(TARGET ${test_target} PROPERTY CXX_STANDARD_REQUIRED true)
-  target_include_directories(${test_target}
-                             PRIVATE ${PROJECT_SOURCE_DIR}/include)
-  target_link_libraries(${test_target} PRIVATE isobus::Isobus isobus::Utility
-                                               tinyxml2::tinyxml2)
+  target_link_libraries(${test_target} PRIVATE ddop_core tinyxml2::tinyxml2)
 endforeach()
 
 add_test(NAME example_v3_pool_round_trip
@@ -21,25 +17,17 @@ add_test(NAME task_data_import
          COMMAND task_data_import_test
                  "${PROJECT_SOURCE_DIR}/examples/TASKDATA.XML")
 
-add_executable(
-  ddop_validator_test ddop_validator_test.cpp
-                      "${PROJECT_SOURCE_DIR}/src/ddop_validator.cpp")
+add_executable(ddop_validator_test ddop_validator_test.cpp)
 set_property(TARGET ddop_validator_test PROPERTY CXX_STANDARD 17)
 set_property(TARGET ddop_validator_test PROPERTY CXX_STANDARD_REQUIRED true)
-target_include_directories(ddop_validator_test
-                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
-target_link_libraries(ddop_validator_test PRIVATE isobus::Isobus
-                                                  isobus::Utility)
+target_link_libraries(ddop_validator_test PRIVATE ddop_core)
 
 add_test(NAME ddop_validator_rules COMMAND ddop_validator_test)
 
-add_executable(c_export_test c_export_test.cpp
-                             "${PROJECT_SOURCE_DIR}/src/c_export.cpp")
+add_executable(c_export_test c_export_test.cpp)
 set_property(TARGET c_export_test PROPERTY CXX_STANDARD 17)
 set_property(TARGET c_export_test PROPERTY CXX_STANDARD_REQUIRED true)
-target_include_directories(c_export_test
-                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
-target_link_libraries(c_export_test PRIVATE isobus::Isobus isobus::Utility)
+target_link_libraries(c_export_test PRIVATE ddop_core)
 
 add_test(NAME c_export COMMAND c_export_test)
 
@@ -54,13 +42,10 @@ add_test(NAME c_export_example_v4
 # and as C++, the way firmware would include them
 enable_language(C)
 
-add_executable(c_export_writer c_export_writer.cpp
-                               "${PROJECT_SOURCE_DIR}/src/c_export.cpp")
+add_executable(c_export_writer c_export_writer.cpp)
 set_property(TARGET c_export_writer PROPERTY CXX_STANDARD 17)
 set_property(TARGET c_export_writer PROPERTY CXX_STANDARD_REQUIRED true)
-target_include_directories(c_export_writer
-                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
-target_link_libraries(c_export_writer PRIVATE isobus::Isobus isobus::Utility)
+target_link_libraries(c_export_writer PRIVATE ddop_core)
 
 add_custom_target(c_export_header_tests
                   COMMENT "C/C++ header export tests are built")

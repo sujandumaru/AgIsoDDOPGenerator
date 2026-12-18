@@ -10,6 +10,10 @@ project(
   LANGUAGES CXX
   DESCRIPTION "DDOP Generator based on AgIsoStack++")
 
+add_library(ddop_core STATIC)
+set_property(TARGET ddop_core PROPERTY CXX_STANDARD 17)
+set_property(TARGET ddop_core PROPERTY CXX_STANDARD_REQUIRED true)
+
 add_executable(AgIsoDDOPGenerator)
 set_property(TARGET AgIsoDDOPGenerator PROPERTY CXX_STANDARD 17)
 set_property(TARGET AgIsoDDOPGenerator PROPERTY CXX_STANDARD_REQUIRED true)
@@ -38,14 +42,20 @@ set(SDL_STATIC
 add_subdirectory(submodules/sdl EXCLUDE_FROM_ALL)
 add_subdirectory(submodules/tinyxml2 EXCLUDE_FROM_ALL)
 
+# The DDOP logic that needs no window, shared by the editor and the tests
+target_sources(ddop_core PRIVATE src/ddop_validator.cpp
+                                 src/task_data_import.cpp src/c_export.cpp)
+target_include_directories(ddop_core PUBLIC "include")
+target_link_libraries(
+  ddop_core
+  PUBLIC isobus::Isobus isobus::Utility
+  PRIVATE tinyxml2::tinyxml2)
+
 target_sources(
   AgIsoDDOPGenerator
   PRIVATE src/main.cpp
           src/gui.cpp
           src/section_layout.cpp
-          src/ddop_validator.cpp
-          src/task_data_import.cpp
-          src/c_export.cpp
           submodules/imgui/imgui.cpp
           submodules/imgui/imgui_demo.cpp
           submodules/imgui/imgui_draw.cpp
@@ -62,9 +72,8 @@ target_include_directories(AgIsoDDOPGenerator PUBLIC "include" submodules/imgui
                                                      submodules/imgui/backends)
 
 target_link_libraries(
-  AgIsoDDOPGenerator
-  PRIVATE isobus::Isobus isobus::Utility OpenGL::GL SDL3::SDL3-static
-          tinyxml2::tinyxml2 ${CMAKE_DL_LIBS})
+  AgIsoDDOPGenerator PRIVATE ddop_core isobus::Isobus isobus::Utility
+                             OpenGL::GL SDL3::SDL3-static ${CMAKE_DL_LIBS})
 
 enable_testing()
 add_subdirectory(test)
