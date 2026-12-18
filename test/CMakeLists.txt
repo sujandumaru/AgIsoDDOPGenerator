@@ -73,3 +73,16 @@ target_include_directories(undo_history_test
                            PRIVATE "${PROJECT_SOURCE_DIR}/include")
 
 add_test(NAME undo_history COMMAND undo_history_test)
+
+add_executable(
+  pool_snapshot_test
+  pool_snapshot_test.cpp "${PROJECT_SOURCE_DIR}/src/pool_snapshot.cpp"
+  "${PROJECT_SOURCE_DIR}/src/ddop_file.cpp")
+set_property(TARGET pool_snapshot_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET pool_snapshot_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_include_directories(pool_snapshot_test
+                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_link_libraries(pool_snapshot_test PRIVATE isobus::Isobus isobus::Utility)
+
+add_test(NAME pool_snapshot COMMAND pool_snapshot_test
+                                    "${PROJECT_SOURCE_DIR}/examples")
