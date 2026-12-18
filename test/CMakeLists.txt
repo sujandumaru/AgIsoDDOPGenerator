@@ -65,3 +65,16 @@ target_include_directories(recent_files_test
                            PRIVATE "${PROJECT_SOURCE_DIR}/include")
 
 add_test(NAME recent_files COMMAND recent_files_test)
+
+add_executable(
+  ddop_diff_test
+  ddop_diff_test.cpp "${PROJECT_SOURCE_DIR}/src/ddop_diff.cpp"
+  "${PROJECT_SOURCE_DIR}/src/ddop_summary.cpp"
+  "${PROJECT_SOURCE_DIR}/src/ddop_file.cpp")
+set_property(TARGET ddop_diff_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET ddop_diff_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_include_directories(ddop_diff_test
+                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_link_libraries(ddop_diff_test PRIVATE isobus::Isobus isobus::Utility)
+
+add_test(NAME ddop_diff COMMAND ddop_diff_test "${PROJECT_SOURCE_DIR}/examples")
