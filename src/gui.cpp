@@ -173,12 +173,12 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 			ImGui_ImplSDL3_ProcessEvent(&lEvent);
 			if (SDL_EVENT_QUIT == lEvent.type)
 			{
-				shouldExit = true;
+				request_action(PendingAction::Quit);
 			}
 			if ((SDL_EVENT_WINDOW_CLOSE_REQUESTED == lEvent.type) &&
 			    (lEvent.window.windowID == SDL_GetWindowID(lpWindow)))
 			{
-				shouldExit = true;
+				request_action(PendingAction::Quit);
 			}
 			if ((SDL_EVENT_DROP_FILE == lEvent.type) && (nullptr != lEvent.drop.data))
 			{
@@ -326,6 +326,15 @@ bool DDOPGeneratorGUI::render_menu_bar()
 	bool shouldShowNewDDOP = false;
 	bool shouldShowAbout = false;
 
+	if (runPendingActionNow)
+	{
+		// Run a frame after the unsaved changes prompt closed, so the prompt no longer counts as an open popup
+		runPendingActionNow = false;
+		run_pending_action();
+	}
+	shouldShowNewDDOP = newDDOPRequested;
+	newDDOPRequested = false;
+
 	// Leave Ctrl+Z to a text field while one is being typed in, so it undoes the typing there,
 	// and don't change the pool behind an open popup.
 	const bool editShortcutsAllowed = (false == ImGui::GetIO().WantTextInput) &&
@@ -350,39 +359,25 @@ bool DDOPGeneratorGUI::render_menu_bar()
 		{
 			if (ImGui::MenuItem("Quit", "Exit gracefully"))
 			{
-				retVal = true;
+				request_action(PendingAction::Quit);
 			}
 			if (ImGui::MenuItem("New", "Create a new DDOP", false, nullptr == fileDialogHandoff))
 			{
-				shouldShowNewDDOP = true;
-
-				lastFileName.clear();
-				currentObjectPool.reset();
-				currentPoolValid = false;
-				reset_undo_history();
-				currentObjectPool = std::make_unique<isobus::DeviceDescriptorObjectPool>();
-
-				currentObjectPool->add_device("New Device",
-				                              "1.0.0",
-				                              "0",
-				                              "0",
-				                              std::array<std::uint8_t, 7>(),
-				                              std::vector<std::uint8_t>(),
-				                              0);
+				request_action(PendingAction::New);
 			}
 			if (ImGui::MenuItem("Open", "Load a DDOP from a file and detect its TC version", false, nullptr == fileDialogHandoff))
 			{
-				show_file_dialog(FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
+				request_action(PendingAction::ShowFileDialog, FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
 			}
 			if (ImGui::BeginMenu("Open as", nullptr == fileDialogHandoff))
 			{
 				if (ImGui::MenuItem("Version 3", "Load a DDOP as version 3, if detection picked the wrong one"))
 				{
-					show_file_dialog(FileDialogAction::OpenDDOP, 3);
+					request_action(PendingAction::ShowFileDialog, FileDialogAction::OpenDDOP, 3);
 				}
 				if (ImGui::MenuItem("Version 4", "Load a DDOP as version 4, if detection picked the wrong one"))
 				{
-					show_file_dialog(FileDialogAction::OpenDDOP, 4);
+					request_action(PendingAction::ShowFileDialog, FileDialogAction::OpenDDOP, 4);
 				}
 				ImGui::EndMenu();
 			}
@@ -414,18 +409,18 @@ bool DDOPGeneratorGUI::render_menu_bar()
 
 				if (!chosenFile.empty())
 				{
-					open_path(chosenFile, FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
+					request_action(PendingAction::OpenPath, FileDialogAction::OpenDDOP, DETECT_TC_VERSION, chosenFile);
 				}
 			}
 			if (ImGui::BeginMenu("Import ISOXML", nullptr == fileDialogHandoff))
 			{
 				if (ImGui::MenuItem("Version 3", "Load a device from an ISOXML TASKDATA.XML file as version 3"))
 				{
-					show_file_dialog(FileDialogAction::ImportTaskData, 3);
+					request_action(PendingAction::ShowFileDialog, FileDialogAction::ImportTaskData, 3);
 				}
 				if (ImGui::MenuItem("Version 4", "Load a device from an ISOXML TASKDATA.XML file as version 4"))
 				{
-					show_file_dialog(FileDialogAction::ImportTaskData, 4);
+					request_action(PendingAction::ShowFileDialog, FileDialogAction::ImportTaskData, 4);
 				}
 				ImGui::EndMenu();
 			}
@@ -467,10 +462,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 			}
 			if (ImGui::MenuItem("Close", "Closes the active file") && (nullptr == fileDialogHandoff) && (!saveModal))
 			{
-				lastFileName.clear();
-				currentObjectPool.reset();
-				currentPoolValid = false;
-				reset_undo_history();
+				request_action(PendingAction::Close);
 			}
 			if (saveDisabled)
 			{
@@ -564,6 +556,8 @@ bool DDOPGeneratorGUI::render_menu_bar()
 		ImGui::EndMainMenuBar();
 	}
 
+	render_unsaved_changes_prompt();
+
 	if (shouldShowValidationResults)
 	{
 		ImGui::OpenPopup("Check Results");
@@ -619,7 +613,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 		ImGui::EndPopup();
 	}
 
-	return retVal;
+	return retVal || exitRequested;
 }
 
 void DDOPGeneratorGUI::render_validation_results()
@@ -739,11 +733,11 @@ void DDOPGeneratorGUI::open_dropped_file(const std::string &path)
 	if ("xml" == extension)
 	{
 		// Read at the version File > New uses, as there is no menu here to pick one
-		open_path(path, FileDialogAction::ImportTaskData, isobus::DeviceDescriptorObjectPool::get_max_supported_task_controller_version());
+		request_action(PendingAction::OpenPath, FileDialogAction::ImportTaskData, isobus::DeviceDescriptorObjectPool::get_max_supported_task_controller_version(), path);
 	}
 	else
 	{
-		open_path(path, FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
+		request_action(PendingAction::OpenPath, FileDialogAction::OpenDDOP, DETECT_TC_VERSION, path);
 	}
 }
 
@@ -2855,5 +2849,159 @@ void DDOPGeneratorGUI::restore_pool(std::unique_ptr<isobus::DeviceDescriptorObje
 	else
 	{
 		selectedObjectID = 0xFFFF;
+	}
+}
+
+void DDOPGeneratorGUI::request_action(PendingAction action, FileDialogAction dialogAction, std::uint8_t version, const std::string &path)
+{
+	if (PendingAction::None != pendingAction)
+	{
+		// The prompt is already asking about another action; a second one (like several files dropped at once) is ignored
+		return;
+	}
+	pendingAction = action;
+	pendingDialogAction = dialogAction;
+	pendingVersion = version;
+	pendingPath = path;
+
+	if (has_unsaved_changes())
+	{
+		showUnsavedChangesPrompt = true;
+		unsavedChangesSaveFailed = false;
+	}
+	else
+	{
+		run_pending_action();
+	}
+}
+
+void DDOPGeneratorGUI::run_pending_action()
+{
+	const PendingAction action = pendingAction;
+	pendingAction = PendingAction::None;
+
+	switch (action)
+	{
+		case PendingAction::Quit:
+		{
+			exitRequested = true;
+		}
+		break;
+
+		case PendingAction::Close:
+		{
+			lastFileName.clear();
+			currentObjectPool.reset();
+			currentPoolValid = false;
+			reset_undo_history();
+		}
+		break;
+
+		case PendingAction::New:
+		{
+			lastFileName.clear();
+			currentObjectPool.reset();
+			currentPoolValid = false;
+			reset_undo_history();
+			currentObjectPool = std::make_unique<isobus::DeviceDescriptorObjectPool>();
+
+			currentObjectPool->add_device("New Device",
+			                              "1.0.0",
+			                              "0",
+			                              "0",
+			                              std::array<std::uint8_t, 7>(),
+			                              std::vector<std::uint8_t>(),
+			                              0);
+			newDDOPRequested = true;
+		}
+		break;
+
+		case PendingAction::ShowFileDialog:
+		{
+			show_file_dialog(pendingDialogAction, pendingVersion);
+		}
+		break;
+
+		case PendingAction::OpenPath:
+		{
+			open_path(pendingPath, pendingDialogAction, pendingVersion);
+		}
+		break;
+
+		case PendingAction::None:
+		default:
+			break;
+	}
+	pendingPath.clear();
+}
+
+void DDOPGeneratorGUI::render_unsaved_changes_prompt()
+{
+	if (showUnsavedChangesPrompt)
+	{
+		showUnsavedChangesPrompt = false;
+		ImGui::OpenPopup("Unsaved Changes");
+	}
+
+	bool continueWithAction = false;
+	bool cancelAction = false;
+
+	if (ImGui::BeginPopupModal("Unsaved Changes", NULL, ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		const std::string fileName = lastFileName.empty() ? "This DDOP" : lastFileName.substr(lastFileName.find_last_of("/\\") + 1);
+		ImGui::Text("%s has changes that are not saved.", fileName.c_str());
+		ImGui::Text("Save them first?");
+		if (unsavedChangesSaveFailed)
+		{
+			ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Saving failed, so nothing was changed. Check the log, or save somewhere else with File > Save as.");
+		}
+		ImGui::Separator();
+
+		const bool canSaveHere = (!lastFileName.empty()) && (!readOnly);
+		const float buttonWidth = 120 * ImGui::GetStyle().FontScaleDpi;
+
+		ImGui::BeginDisabled(!canSaveHere);
+		if (ImGui::Button("Save", ImVec2(buttonWidth, 0)))
+		{
+			if (save_ddop(lastFileName))
+			{
+				continueWithAction = true;
+			}
+			else
+			{
+				unsavedChangesSaveFailed = true;
+			}
+		}
+		ImGui::EndDisabled();
+		if (!canSaveHere && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		{
+			ImGui::SetTooltip(readOnly ? "Turn off Edit > Read Only to save over the file" : "This DDOP has no file yet. Cancel, then use File > Save as.");
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Don't Save", ImVec2(buttonWidth, 0)))
+		{
+			continueWithAction = true;
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Cancel", ImVec2(buttonWidth, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+		{
+			cancelAction = true;
+		}
+
+		if (continueWithAction || cancelAction)
+		{
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+
+	if (continueWithAction)
+	{
+		runPendingActionNow = true;
+	}
+	else if (cancelAction)
+	{
+		pendingAction = PendingAction::None;
+		pendingPath.clear();
 	}
 }

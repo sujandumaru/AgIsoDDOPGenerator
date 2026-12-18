@@ -44,7 +44,21 @@ private:
 		ExportTaskData
 	};
 
+	/// @brief Something that replaces or closes the DDOP, so it waits for an answer when there are unsaved changes
+	enum class PendingAction
+	{
+		None,
+		Quit,
+		Close,
+		New,
+		ShowFileDialog,
+		OpenPath
+	};
+
 	bool render_menu_bar();
+	void request_action(PendingAction action, FileDialogAction dialogAction = FileDialogAction::OpenDDOP, std::uint8_t version = 0, const std::string &path = "");
+	void run_pending_action();
+	void render_unsaved_changes_prompt();
 	void render_validation_results();
 	void render_open_file_menu();
 	void show_file_dialog(FileDialogAction action, std::uint8_t version);
@@ -153,6 +167,15 @@ private:
 	bool showSummary = false;
 	bool readOnly = false; ///< When true, the selected object's settings and the Create Object menu are disabled, and Save cannot overwrite the file
 	bool currentPoolValid = false;
+	std::string pendingPath; ///< The file a pending OpenPath action opens
+	PendingAction pendingAction = PendingAction::None; ///< What to do once the unsaved changes prompt is answered
+	FileDialogAction pendingDialogAction = FileDialogAction::OpenDDOP; ///< The dialog or open kind for a pending action
+	std::uint8_t pendingVersion = 0; ///< The TC version for a pending action
+	bool showUnsavedChangesPrompt = false; ///< Opens the unsaved changes prompt on the next render
+	bool runPendingActionNow = false; ///< Set when the prompt was answered with Save or Don't Save
+	bool unsavedChangesSaveFailed = false; ///< Shows that Save in the prompt didn't work
+	bool newDDOPRequested = false; ///< Opens the New DDOP popup on the next render
+	bool exitRequested = false; ///< Set once quitting is confirmed
 	bool uncommittedEdit = false; ///< True while a field is being edited and the change is not recorded yet
 	bool undoUnavailable = false; ///< True if the pool could not be copied, so edits to it cannot be undone
 };
