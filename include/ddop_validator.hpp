@@ -39,4 +39,11 @@ struct DDOPValidationFinding
 /// @returns Every finding, errors first
 std::vector<DDOPValidationFinding> validate_ddop(isobus::DeviceDescriptorObjectPool &pool);
 
+/// @brief Runs validate_ddop(), and also checks that a pool changed since it was opened carries a new structure label
+/// @details A TC keys a stored pool on its structure label, so a changed pool under an old label may never reach it.
+/// @param[in,out] pool The object pool to check. It is serialized, but never modified.
+/// @param[in] originalPool The pool as it was opened, serialized by this stack, or empty when it was built from scratch
+/// @returns Every finding, errors first
+std::vector<DDOPValidationFinding> validate_ddop(isobus::DeviceDescriptorObjectPool &pool, const std::vector<std::uint8_t> &originalPool);
+
 #endif // DDOP_VALIDATOR_HPP

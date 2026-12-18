@@ -778,3 +778,67 @@ std::vector<DDOPValidationFinding> validate_ddop(isobus::DeviceDescriptorObjectP
 	});
 	return findings;
 }
+
+static std::string padded_structure_label(const std::shared_ptr<DeviceObject> &device)
+{
+	// A TC client sends the label padded with spaces to its full length, so "AB" and "AB     " are the same label
+	std::string retVal = device->get_structure_label().substr(0, DeviceObject::MAX_STRUCTURE_AND_LOCALIZATION_LABEL_LENGTH);
+	retVal.resize(DeviceObject::MAX_STRUCTURE_AND_LOCALIZATION_LABEL_LENGTH, ' ');
+	return retVal;
+}
+
+// ISO 11783-10 asks for a new structure label with every change to a pool. AgIsoStack++'s TC client logs exactly that
+// when it sees an unchanged label, skips the upload when the TC already stores a pool under the label, and decodes the
+// object pool activate response's "a different DDOP with the same structure label already exists" error.
+static void check_structure_label_changed(isobus::DeviceDescriptorObjectPool &pool, const std::vector<std::uint8_t> &originalPool, std::vector<DDOPValidationFinding> &findings)
+{
+	std::vector<std::uint8_t> currentPool;
+
+	if (originalPool.empty() || (!pool.generate_binary_object_pool(currentPool)) || (currentPool == originalPool))
+	{
+		return;
+	}
+	const auto devices = objects_of_type<DeviceObject>(pool);
+	std::shared_ptr<DeviceObject> originalDevice;
+	const std::uint8_t version = pool.get_task_controller_compatibility_level();
+
+	for (const std::uint8_t originalVersion : { version, static_cast<std::uint8_t>((version < FIRST_VERSION_4_ONLY_FEATURE_LEVEL) ? FIRST_VERSION_4_ONLY_FEATURE_LEVEL : 3) })
+	{
+		isobus::DeviceDescriptorObjectPool original(originalVersion);
+
+		// The stack takes a mutable buffer, though it only reads it
+		std::vector<std::uint8_t> originalBytes = originalPool;
+
+		if (original.deserialize_binary_object_pool(originalBytes, isobus::NAME(0)))
+		{
+			const auto originalDevices = objects_of_type<DeviceObject>(original);
+
+			if (!originalDevices.empty())
+			{
+				originalDevice = originalDevices.back();
+			}
+			break;
+		}
+	}
+
+	if (devices.empty() || (nullptr == originalDevice))
+	{
+		return;
+	}
+	const auto &device = devices.back();
+
+	if ((padded_structure_label(device) == padded_structure_label(originalDevice)) &&
+	    (device->get_extended_structure_label() == originalDevice->get_extended_structure_label()))
+	{
+		findings.push_back({ Severity::Warning, "The pool has changed since it was opened, but its structure label is still \"" + device->get_structure_label() + "\"" + (device->get_extended_structure_label().empty() ? "" : " and its extended structure label is unchanged") + ". ISO 11783-10 asks for a new structure label with every change to a pool. A TC that already stores the old pool under this label tells the implement so, and AgIsoStack++'s TC client then skips the upload and the TC keeps the old pool. A TC that is sent the new pool anyway can refuse to activate it, because a different pool with the same structure label already exists." });
+	}
+}
+
+std::vector<DDOPValidationFinding> validate_ddop(isobus::DeviceDescriptorObjectPool &pool, const std::vector<std::uint8_t> &originalPool)
+{
+	auto findings = validate_ddop(pool);
+
+	// Only warnings are added, so errors stay first
+	check_structure_label_changed(pool, originalPool, findings);
+	return findings;
+}

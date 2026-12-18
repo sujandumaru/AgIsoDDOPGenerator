@@ -343,6 +343,41 @@ static void check_sections_need_a_width()
 	CHECK(fires(findings, "DET 300 (\"No width\") is a section with no working width"));
 }
 
+static void check_changed_pool_needs_a_new_structure_label()
+{
+	const char *rule = "has changed since it was opened, but its structure label";
+	auto pool = make_clean_pool(4);
+	std::vector<std::uint8_t> originalPool;
+	CHECK(pool->generate_binary_object_pool(originalPool));
+
+	// Unchanged, built from scratch, or changed along with its label: all silent
+	CHECK(!fires(validate_ddop(*pool, originalPool), rule));
+	CHECK(!fires(validate_ddop(*pool, {}), rule));
+
+	pool->get_object_by_id(1)->set_designator("Renamed");
+	CHECK(1 == times_fired(validate_ddop(*pool, originalPool), rule));
+
+	// Padding with spaces is how the label goes on the bus, so it is not a new label
+	auto device = std::static_pointer_cast<DeviceObject>(pool->get_object_by_id(0));
+	device->set_structure_label("STRUCT1");
+	CHECK(fires(validate_ddop(*pool, originalPool), rule));
+
+	device->set_structure_label("STRUCT2");
+	CHECK(!fires(validate_ddop(*pool, originalPool), rule));
+
+	// In version 4 a new extended structure label is a new label too
+	device->set_structure_label("STRUCT1");
+	device->set_extended_structure_label({ 'v', '2' });
+	CHECK(!fires(validate_ddop(*pool, originalPool), rule));
+
+	// A version 3 original read back for a version 4 pool is still compared
+	auto version3 = make_clean_pool(3);
+	std::vector<std::uint8_t> version3Pool;
+	CHECK(version3->generate_binary_object_pool(version3Pool));
+	auto version4 = make_clean_pool(4);
+	CHECK(fires(validate_ddop(*version4, version3Pool), rule));
+}
+
 // Every warning rule fires at least once, so none of them is dead code
 static void check_every_warning_fires()
 {
@@ -393,6 +428,7 @@ int main(int argc, char **argv)
 	check_sections_need_a_way_to_be_switched();
 	check_condensed_work_states_cover_every_section();
 	check_sections_need_a_width();
+	check_changed_pool_needs_a_new_structure_label();
 	check_every_warning_fires();
 
 	// Pool files given on the command line are checked too, for real vendor DDOPs that cannot be redistributed here
