@@ -65,10 +65,29 @@ target_link_libraries(
   PRIVATE isobus::Isobus isobus::Utility OpenGL::GL SDL3::SDL3-static
           tinyxml2::tinyxml2 ${CMAKE_DL_LIBS})
 
+# On macOS, build AgIsoDDOPGenerator.app, which carries the icon and registers
+# .ddop files with Finder
+if(APPLE)
+  set(MACOS_BUNDLE_EXECUTABLE AgIsoDDOPGenerator)
+  set(MACOS_BUNDLE_VERSION ${PROJECT_VERSION})
+  set(MACOS_BUNDLE_MINIMUM_SYSTEM ${CMAKE_OSX_DEPLOYMENT_TARGET})
+  set(MACOS_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")
+  configure_file(packaging/macos/Info.plist.in ${MACOS_PLIST} @ONLY)
+  set(MACOS_ICON packaging/macos/AgIsoDDOPGenerator.icns)
+  target_sources(AgIsoDDOPGenerator PRIVATE ${MACOS_ICON})
+  set_property(SOURCE ${MACOS_ICON} PROPERTY MACOSX_PACKAGE_LOCATION Resources)
+  set_property(TARGET AgIsoDDOPGenerator PROPERTY MACOSX_BUNDLE TRUE)
+  set_property(TARGET AgIsoDDOPGenerator PROPERTY MACOSX_BUNDLE_INFO_PLIST
+                                                  ${MACOS_PLIST})
+endif()
+
 enable_testing()
 add_subdirectory(test)
 
-install(TARGETS AgIsoDDOPGenerator RUNTIME DESTINATION bin)
+install(
+  TARGETS AgIsoDDOPGenerator
+  RUNTIME DESTINATION bin
+  BUNDLE DESTINATION .)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   install(FILES packaging/agisoddopgenerator.desktop
