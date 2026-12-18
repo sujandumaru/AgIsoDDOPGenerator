@@ -16,6 +16,7 @@ When used in combination with AgIsoStack (or any other TC client), it provides a
 * Compatible with both TC version 3 and 4, and detects which one a file uses when opening it, showing it in the title bar
 * Opens a DDOP dropped onto the window, and keeps a list of recent files
 * A Summary window that lists what a DDOP holds, and a read-only mode for looking without changing anything
+* Compares two DDOPs and lists the objects added, removed or changed, with each field that differs
 * Opens a DDOP passed on the command line, so it can be registered as your `.ddop` handler
 * Basic object pool error checking to help you find errors before loading onto a TC
 * Saves DDOPs as `.ddop` by default and still opens `.iop` DDOPs from 1.2.0 and earlier (the extension is a convention; ISO 11783 only defines the binary layout)
@@ -40,6 +41,12 @@ The editor is also a quick way to see what a DDOP holds, including one that a ta
 **View → Summary** lists the device information and labels, how many objects of each kind the pool has, its booms, sub-booms and sections with their total width, and every DDI it uses with its name from the data dictionary. **Copy as text** puts the same list on the clipboard, ready to paste into an issue or a forum post.
 
 [AOG-TC](https://github.com/AgOpenGPS-Official/AOG-TaskController) keeps every DDOP a client uploads, byte for byte, as `<client NAME>/received/<hash>.ddop` in its folder, where the client NAME is written as a decimal number. Drop one of those files onto the window to see what the implement sent.
+
+### Comparing two DDOPs
+
+**View → Compare with File...** holds the open DDOP against another file, such as the pool a task controller accepted last season and the one it rejects now. The Compare window lists the TC version and counts that differ, such as the number of sections or their total width, then every object that was added, removed or changed, with each field that differs: designators, device labels, element numbers, parents and children, DDIs, properties, trigger methods, values and presentations.
+
+Objects are matched by object ID. If a pool was renumbered, its objects show as removed and added, and the window says so rather than guessing which object became which. **Swap** flips which file is listed as before, **Copy as text** puts the comparison on the clipboard, and clicking an object selects it in the tree. The comparison follows your edits to the open DDOP, and **View → Comparison** shows it again after you close it.
 
 ### TC version 3 or 4
 
