@@ -128,6 +128,22 @@ cmake --build build
 
 Then run `./build/AgIsoDDOPGenerator`.
 
+### Running in a browser
+
+The editor can also be built with [Emscripten](https://emscripten.org/) as a web page, so it can be used with nothing installed. It needs WebGL 2, which current Chrome, Firefox and Safari have.
+
+```
+emcmake cmake -S . -B web-build -DCMAKE_BUILD_TYPE=Release
+cmake --build web-build --target AgIsoDDOPGenerator
+python3 -m http.server -d web-build
+```
+
+Then open http://localhost:8000/AgIsoDDOPGenerator.html. The page has to be served over HTTP, opening the file directly does not work.
+
+In the browser, File > Open and Import ask for a file from your computer, and Save, Save As and the exports hand the file to the browser as a download. You can also drag a file onto the page. Open Recent and Quit are not shown, and there is no CAN connection.
+
+The `Web` workflow builds the page on every push to `main` and on pull requests. To publish it with GitHub Pages, a repository admin sets Settings > Pages > Source to GitHub Actions and adds a repository variable `WEB_PAGES_DEPLOY` with the value `true`. Until then the workflow only builds the page and keeps it as an artifact.
+
 ### Community
 
 Bug reports and feature requests belong in [Issues](https://github.com/Open-Agriculture/AgIsoDDOPGenerator/issues). For everything else, the Open-Agriculture community is on [Discord](https://discord.gg/uU2XMVUD4b) and [Telegram](https://t.me/+kzd4-9Je5bo1ZDg6).
