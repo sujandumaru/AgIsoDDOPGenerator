@@ -32,3 +32,13 @@ target_link_libraries(ddop_validator_test PRIVATE isobus::Isobus
                                                   isobus::Utility)
 
 add_test(NAME ddop_validator_rules COMMAND ddop_validator_test)
+
+add_executable(c_export_test c_export_test.cpp
+                             "${PROJECT_SOURCE_DIR}/src/c_export.cpp")
+set_property(TARGET c_export_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET c_export_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_include_directories(c_export_test
+                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_link_libraries(c_export_test PRIVATE isobus::Isobus isobus::Utility)
+
+add_test(NAME c_export COMMAND c_export_test)
