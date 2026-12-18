@@ -56,6 +56,34 @@ add_test(NAME ddop_info
          COMMAND ddop_info_test "${PROJECT_SOURCE_DIR}/examples/EXAMPLE.ddop"
                  "${PROJECT_SOURCE_DIR}/examples/EXAMPLE_V4.ddop")
 
+add_executable(ddop_cli_test ddop_cli_test.cpp)
+set_property(TARGET ddop_cli_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET ddop_cli_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_link_libraries(ddop_cli_test PRIVATE ddop_core)
+
+add_test(
+  NAME ddop_cli
+  COMMAND
+    ddop_cli_test "${PROJECT_SOURCE_DIR}/examples/EXAMPLE.ddop"
+    "${PROJECT_SOURCE_DIR}/examples/EXAMPLE_V4.ddop"
+    "${PROJECT_SOURCE_DIR}/examples/TASKDATA.XML"
+    "${CMAKE_CURRENT_BINARY_DIR}/ddop_cli_test_files")
+
+# Run the built tool itself, the way a script or a CI job would
+add_test(NAME agisoddop_help COMMAND agisoddop --help)
+add_test(NAME agisoddop_check_example_v3
+         COMMAND agisoddop check "${PROJECT_SOURCE_DIR}/examples/EXAMPLE.ddop")
+add_test(NAME agisoddop_check_example_v4
+         COMMAND agisoddop check
+                 "${PROJECT_SOURCE_DIR}/examples/EXAMPLE_V4.ddop")
+add_test(NAME agisoddop_info_example_v4
+         COMMAND agisoddop info
+                 "${PROJECT_SOURCE_DIR}/examples/EXAMPLE_V4.ddop")
+set_tests_properties(agisoddop_info_example_v4
+                     PROPERTIES PASS_REGULAR_EXPRESSION "TC version: +4")
+add_test(NAME agisoddop_unknown_command COMMAND agisoddop frobnicate)
+set_tests_properties(agisoddop_unknown_command PROPERTIES WILL_FAIL true)
+
 # Export both example DDOPs at build time and compile the headers as strict C99
 # and as C++, the way firmware would include them
 enable_language(C)

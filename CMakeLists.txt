@@ -44,8 +44,13 @@ add_subdirectory(submodules/tinyxml2 EXCLUDE_FROM_ALL)
 
 # The DDOP logic that needs no window, shared by the editor and the tests
 target_sources(
-  ddop_core PRIVATE src/ddop_validator.cpp src/task_data_import.cpp
-                    src/c_export.cpp src/ddop_files.cpp src/ddop_info.cpp)
+  ddop_core
+  PRIVATE src/ddop_validator.cpp src/task_data_import.cpp src/c_export.cpp
+          src/ddop_files.cpp src/ddop_info.cpp src/ddop_cli.cpp)
+set_property(
+  SOURCE src/ddop_cli.cpp
+  APPEND
+  PROPERTY COMPILE_DEFINITIONS AGISODDOP_VERSION="${PROJECT_VERSION}")
 target_include_directories(ddop_core PUBLIC "include")
 target_link_libraries(
   ddop_core
@@ -76,10 +81,17 @@ target_link_libraries(
   AgIsoDDOPGenerator PRIVATE ddop_core isobus::Isobus isobus::Utility
                              OpenGL::GL SDL3::SDL3-static ${CMAKE_DL_LIBS})
 
+# The command-line tool: the same DDOP logic, with no window, for scripts, CI
+# and firmware builds
+add_executable(agisoddop src/cli/main.cpp)
+set_property(TARGET agisoddop PROPERTY CXX_STANDARD 17)
+set_property(TARGET agisoddop PROPERTY CXX_STANDARD_REQUIRED true)
+target_link_libraries(agisoddop PRIVATE ddop_core)
+
 enable_testing()
 add_subdirectory(test)
 
-install(TARGETS AgIsoDDOPGenerator RUNTIME DESTINATION bin)
+install(TARGETS AgIsoDDOPGenerator agisoddop RUNTIME DESTINATION bin)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   install(FILES packaging/agisoddopgenerator.desktop
