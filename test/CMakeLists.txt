@@ -56,3 +56,12 @@ target_link_libraries(ddop_summary_test PRIVATE isobus::Isobus isobus::Utility)
 
 add_test(NAME ddop_summary COMMAND ddop_summary_test
                                    "${PROJECT_SOURCE_DIR}/examples")
+
+add_executable(recent_files_test recent_files_test.cpp
+                                 "${PROJECT_SOURCE_DIR}/src/recent_files.cpp")
+set_property(TARGET recent_files_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET recent_files_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_include_directories(recent_files_test
+                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
+
+add_test(NAME recent_files COMMAND recent_files_test)
