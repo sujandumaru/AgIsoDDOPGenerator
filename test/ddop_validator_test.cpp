@@ -294,6 +294,38 @@ static void check_sections_need_a_way_to_be_switched()
 	CHECK(!fires(validate_ddop(*condensedSetpoint), rule));
 }
 
+static void check_condensed_work_states_cover_every_section()
+{
+	const char *rule = "ISO 11783-11 gives each of those DDIs 16 sections";
+
+	// 20 sections need DDI 290 for sections 1 to 16 and DDI 291 for 17 to 32
+	auto oneOfTwo = make_clean_pool(4);
+	add_boom_with_sections(*oneOfTwo, 20);
+	add_process_data_to(*oneOfTwo, 100, 290, 0x02, 900);
+	add_process_data_to(*oneOfTwo, 100, 161, 0x00, 901);
+	add_process_data_to(*oneOfTwo, 100, 162, 0x00, 902);
+	auto findings = validate_ddop(*oneOfTwo);
+	CHECK(1 == times_fired(findings, rule));
+	CHECK(fires(findings, "but not DDI 291 for sections 17 to 32"));
+
+	auto both = make_clean_pool(4);
+	add_boom_with_sections(*both, 20);
+	add_process_data_to(*both, 100, 290, 0x02, 900);
+	add_process_data_to(*both, 100, 291, 0x02, 901);
+	CHECK(!fires(validate_ddop(*both), rule));
+
+	// An element without any condensed work state is left to the section control check
+	auto none = make_clean_pool(4);
+	add_boom_with_sections(*none, 20);
+	add_process_data_to(*none, 200, 141, 0x02, 900);
+	CHECK(!fires(validate_ddop(*none), rule));
+
+	auto tooMany = make_clean_pool(4);
+	add_boom_with_sections(*tooMany, 257);
+	add_process_data_to(*tooMany, 100, 290, 0x02, 900);
+	CHECK(fires(validate_ddop(*tooMany), "carries at most 256"));
+}
+
 // Every warning rule fires at least once, so none of them is dead code
 static void check_every_warning_fires()
 {
@@ -342,6 +374,7 @@ int main(int argc, char **argv)
 	check_several_elements_under_the_device_object_are_silent();
 	check_read_back_sees_a_dropped_field();
 	check_sections_need_a_way_to_be_switched();
+	check_condensed_work_states_cover_every_section();
 	check_every_warning_fires();
 
 	// Pool files given on the command line are checked too, for real vendor DDOPs that cannot be redistributed here

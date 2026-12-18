@@ -599,6 +599,85 @@ static void check_section_control_method(isobus::DeviceDescriptorObjectPool &poo
 	findings.push_back({ Severity::Warning, "The pool has " + std::to_string(sections.size()) + " section element(s), but no process data a TC can switch them with: no Setpoint Condensed Work State (DDI 290 to 305), no settable Actual Condensed Work State (DDI 161 to 176) and no settable Actual Work State (DDI 141). AgOpenGPS's task controller looks for exactly these and gives the implement no section control without one." });
 }
 
+// ISO 11783-11 defines each condensed work state DDI as sections 1 to 16, 17 to 32 and so on of the device element
+// that carries it, so a parent with more sections than its condensed DDIs cover cannot switch or report the rest
+static void check_condensed_work_state_coverage(isobus::DeviceDescriptorObjectPool &pool,
+                                                const std::shared_ptr<DeviceElementObject> &parent,
+                                                std::size_t sectionCount,
+                                                std::uint16_t firstDDI,
+                                                std::uint16_t lastDDI,
+                                                const std::string &name,
+                                                std::vector<DDOPValidationFinding> &findings)
+{
+	constexpr std::size_t SECTIONS_PER_DDI = 16;
+	std::set<std::uint16_t> presentDDIs;
+
+	for (std::uint16_t child = 0; child < parent->get_number_child_objects(); child++)
+	{
+		auto processData = std::dynamic_pointer_cast<DeviceProcessDataObject>(pool.get_object_by_id(parent->get_child_object_id(child)));
+
+		if ((nullptr != processData) && (processData->get_ddi() >= firstDDI) && (processData->get_ddi() <= lastDDI))
+		{
+			presentDDIs.insert(processData->get_ddi());
+		}
+	}
+
+	if (presentDDIs.empty())
+	{
+		return;
+	}
+	const std::size_t maxSections = SECTIONS_PER_DDI * (lastDDI - firstDDI + 1);
+
+	if (sectionCount > maxSections)
+	{
+		findings.push_back({ Severity::Warning, object_label(parent) + " has " + std::to_string(sectionCount) + " sections. " + name + " (DDI " + std::to_string(firstDDI) + " to " + std::to_string(lastDDI) + ") carries at most " + std::to_string(maxSections) + ", so the rest cannot be switched or reported through it." });
+	}
+	std::vector<std::string> missing;
+	const std::size_t neededDDIs = std::min((sectionCount + SECTIONS_PER_DDI - 1) / SECTIONS_PER_DDI, maxSections / SECTIONS_PER_DDI);
+
+	for (std::size_t i = 0; i < neededDDIs; i++)
+	{
+		const auto ddi = static_cast<std::uint16_t>(firstDDI + i);
+
+		if (0 == presentDDIs.count(ddi))
+		{
+			missing.push_back("DDI " + std::to_string(ddi) + " for sections " + std::to_string(i * SECTIONS_PER_DDI + 1) + " to " + std::to_string((i + 1) * SECTIONS_PER_DDI));
+		}
+	}
+
+	if (!missing.empty())
+	{
+		std::string list;
+
+		for (const auto &entry : missing)
+		{
+			list += (list.empty() ? "" : ", ") + entry;
+		}
+		findings.push_back({ Severity::Warning, object_label(parent) + " has " + std::to_string(sectionCount) + " sections and carries " + name + ", but not " + list + ". ISO 11783-11 gives each of those DDIs 16 sections of the element that carries it, so a TC cannot reach the sections without one." });
+	}
+}
+
+static void check_condensed_work_states(isobus::DeviceDescriptorObjectPool &pool, std::vector<DDOPValidationFinding> &findings)
+{
+	std::map<std::uint16_t, std::size_t> sectionCountByParent;
+
+	for (const auto &section : section_elements(pool))
+	{
+		sectionCountByParent[section->get_parent_object()]++;
+	}
+
+	for (const auto &parentAndCount : sectionCountByParent)
+	{
+		auto parent = std::dynamic_pointer_cast<DeviceElementObject>(pool.get_object_by_id(parentAndCount.first));
+
+		if (nullptr != parent)
+		{
+			check_condensed_work_state_coverage(pool, parent, parentAndCount.second, FIRST_SETPOINT_CONDENSED_WORK_STATE_DDI, LAST_SETPOINT_CONDENSED_WORK_STATE_DDI, "Setpoint Condensed Work State", findings);
+			check_condensed_work_state_coverage(pool, parent, parentAndCount.second, FIRST_ACTUAL_CONDENSED_WORK_STATE_DDI, LAST_ACTUAL_CONDENSED_WORK_STATE_DDI, "Actual Condensed Work State", findings);
+		}
+	}
+}
+
 static void check_stack_read_back(isobus::DeviceDescriptorObjectPool &pool, bool foundAnError, std::vector<DDOPValidationFinding> &findings)
 {
 	std::vector<std::uint8_t> binaryPool;
@@ -650,6 +729,7 @@ std::vector<DDOPValidationFinding> validate_ddop(isobus::DeviceDescriptorObjectP
 	check_value_presentations(pool, findings);
 	check_unreferenced_objects(pool, findings);
 	check_section_control_method(pool, findings);
+	check_condensed_work_states(pool, findings);
 	check_stack_read_back(pool, foundAnError, findings);
 
 	std::stable_partition(findings.begin(), findings.end(), [](const DDOPValidationFinding &finding) {
