@@ -296,6 +296,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 	bool retVal = false;
 	bool shouldShowValidationResults = false;
 	bool shouldShowNewDDOP = false;
+	bool shouldShowNewFromTemplate = false;
 	bool shouldShowAbout = false;
 
 	if (true == ImGui::BeginMainMenuBar())
@@ -322,6 +323,11 @@ bool DDOPGeneratorGUI::render_menu_bar()
 				                              std::array<std::uint8_t, 7>(),
 				                              std::vector<std::uint8_t>(),
 				                              0);
+			}
+			if (ImGui::MenuItem("New from template...", "Start a DDOP for a sprayer, seeder, spreader or rate controller", false, nullptr == fileDialogHandoff))
+			{
+				shouldShowNewFromTemplate = true;
+				reset_template_dialog(templateType);
 			}
 			if (ImGui::BeginMenu("Open", nullptr == fileDialogHandoff))
 			{
@@ -485,6 +491,10 @@ bool DDOPGeneratorGUI::render_menu_bar()
 	{
 		ImGui::OpenPopup("New DDOP");
 	}
+	else if (shouldShowNewFromTemplate)
+	{
+		ImGui::OpenPopup("New DDOP From Template");
+	}
 	else if (shouldShowAbout)
 	{
 		ImGui::OpenPopup("About");
@@ -519,6 +529,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 		}
 		ImGui::EndPopup();
 	}
+	render_new_from_template_popup();
 	if (ImGui::BeginPopupModal("About", NULL, ImGuiWindowFlags_AlwaysAutoResize))
 	{
 		ImGui::Text("A free Open-Agriculture Project");
@@ -573,6 +584,147 @@ void DDOPGeneratorGUI::render_validation_results()
 		}
 		ImGui::EndChild();
 	}
+}
+
+void DDOPGeneratorGUI::reset_template_dialog(DDOPTemplate type)
+{
+	const DDOPTemplateOptions defaults = get_default_ddop_template_options(type);
+
+	templateType = type;
+	memset(templateDesignatorBuffer, 0, sizeof(templateDesignatorBuffer));
+	strncpy(templateDesignatorBuffer, defaults.designator.c_str(), sizeof(templateDesignatorBuffer) - 1);
+	templateVersionBuffer = defaults.taskControllerVersion;
+	templateSectionCountBuffer = defaults.sectionCount;
+	templateSectionWidthBuffer_cm = static_cast<int>(defaults.sectionWidth_mm / 10);
+	templateProductCountBuffer = defaults.productCount;
+	templateProductKindBuffer = static_cast<int>(defaults.rateControllerProduct);
+	templateConnectorTypeBuffer = defaults.connectorType;
+	templateBuildFailed = false;
+}
+
+void DDOPGeneratorGUI::render_new_from_template_popup()
+{
+	static constexpr std::array<const char *, 3> PRODUCT_KIND_NAMES = { "Liquid (L/ha)", "Granular (kg/ha)", "Seed (seeds/ha)" };
+
+	if (!ImGui::BeginPopupModal("New DDOP From Template", NULL, ImGuiWindowFlags_AlwaysAutoResize))
+	{
+		return;
+	}
+
+	const float scale = ImGui::GetStyle().FontScaleDpi;
+	ImGui::Text("Pick an implement and its size to start a new DDOP");
+	ImGui::Separator();
+
+	if (ImGui::BeginCombo("Template", get_ddop_template_name(templateType)))
+	{
+		for (const DDOPTemplate type : ALL_DDOP_TEMPLATES)
+		{
+			const bool selected = (type == templateType);
+			if (ImGui::Selectable(get_ddop_template_name(type), selected) && !selected)
+			{
+				reset_template_dialog(type);
+			}
+			if (selected)
+			{
+				ImGui::SetItemDefaultFocus();
+			}
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::PushTextWrapPos(450.0f * scale);
+	ImGui::TextUnformatted(get_ddop_template_description(templateType));
+	ImGui::PopTextWrapPos();
+	ImGui::Separator();
+
+	ImGui::InputText("Device name", templateDesignatorBuffer, IM_ARRAYSIZE(templateDesignatorBuffer));
+	ImGui::InputText("ISO NAME (hex)", templateIsoNameBuffer, IM_ARRAYSIZE(templateIsoNameBuffer), ImGuiInputTextFlags_CharsHexadecimal);
+	ImGui::RadioButton("Version 3", &templateVersionBuffer, 3);
+	ImGui::SameLine();
+	ImGui::RadioButton("Version 4", &templateVersionBuffer, 4);
+	ImGui::InputInt("Sections", &templateSectionCountBuffer);
+	ImGui::InputInt("Section width (cm)", &templateSectionWidthBuffer_cm);
+	if (DDOPTemplate::RateController == templateType)
+	{
+		ImGui::Combo("Product", &templateProductKindBuffer, PRODUCT_KIND_NAMES.data(), static_cast<int>(PRODUCT_KIND_NAMES.size()));
+	}
+	else
+	{
+		ImGui::InputInt("Products", &templateProductCountBuffer);
+	}
+	const char *connectorName = get_connector_type_name(templateConnectorTypeBuffer);
+	if (ImGui::BeginCombo("Connector", (nullptr != connectorName) ? connectorName : "Reserved"))
+	{
+		for (std::int32_t connectorType = -1; nullptr != get_connector_type_name(connectorType); connectorType++)
+		{
+			const bool selected = (connectorType == templateConnectorTypeBuffer);
+			if (ImGui::Selectable(get_connector_type_name(connectorType), selected))
+			{
+				templateConnectorTypeBuffer = connectorType;
+			}
+			if (selected)
+			{
+				ImGui::SetItemDefaultFocus();
+			}
+		}
+		ImGui::EndCombo();
+	}
+
+	DDOPTemplateOptions options;
+	options.type = templateType;
+	options.designator = templateDesignatorBuffer;
+	options.isoName = strtoull(templateIsoNameBuffer, nullptr, 16);
+	options.taskControllerVersion = static_cast<std::uint8_t>(templateVersionBuffer);
+	options.sectionCount = static_cast<std::uint16_t>(std::clamp(templateSectionCountBuffer, 0, 0xFFFF));
+	options.sectionWidth_mm = static_cast<std::uint32_t>(std::clamp(templateSectionWidthBuffer_cm, 0, 0x7FFFFFFF / 10)) * 10;
+	options.productCount = static_cast<std::uint8_t>(std::clamp(templateProductCountBuffer, 0, 0xFF));
+	options.rateControllerProduct = static_cast<TemplateProductKind>(std::clamp(templateProductKindBuffer, 0, static_cast<int>(PRODUCT_KIND_NAMES.size()) - 1));
+	options.connectorType = templateConnectorTypeBuffer;
+	if (DDOPTemplate::RateController == templateType)
+	{
+		options.productCount = 1;
+	}
+
+	const std::string problem = check_ddop_template_options(options);
+
+	ImGui::Separator();
+	ImGui::PushTextWrapPos(450.0f * scale);
+	ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Templates are starting points. Check every offset, width and rate against the real implement before you use the DDOP.");
+	if (!problem.empty())
+	{
+		ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", problem.c_str());
+	}
+	else if (templateBuildFailed)
+	{
+		ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "The DDOP could not be built. See the log for details.");
+	}
+	ImGui::PopTextWrapPos();
+
+	ImGui::BeginDisabled(!problem.empty());
+	if (ImGui::Button("Create", ImVec2(120 * scale, 0)))
+	{
+		auto newPool = std::make_unique<isobus::DeviceDescriptorObjectPool>(options.taskControllerVersion);
+
+		if (build_ddop_from_template(options, *newPool))
+		{
+			currentObjectPool = std::move(newPool);
+			currentPoolValid = true;
+			lastFileName.clear();
+			selectedObjectID = 0xFFFF;
+			templateBuildFailed = false;
+			ImGui::CloseCurrentPopup();
+		}
+		else
+		{
+			templateBuildFailed = true;
+		}
+	}
+	ImGui::EndDisabled();
+	ImGui::SameLine();
+	if (ImGui::Button("Cancel", ImVec2(120 * scale, 0)))
+	{
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndPopup();
 }
 
 /// @brief Renders a modal listing the logged errors of the last load attempt

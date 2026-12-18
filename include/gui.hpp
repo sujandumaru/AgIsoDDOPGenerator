@@ -9,6 +9,7 @@
 #ifndef GUI_HPP
 #define GUI_HPP
 
+#include "ddop_templates.hpp"
 #include "ddop_validator.hpp"
 #include "isobus/isobus/isobus_device_descriptor_object_pool.hpp"
 #include "isobus/isobus/isobus_language_command_interface.hpp"
@@ -45,6 +46,8 @@ private:
 
 	bool render_menu_bar();
 	void render_validation_results();
+	void reset_template_dialog(DDOPTemplate type);
+	void render_new_from_template_popup();
 	void render_open_file_menu();
 	void show_file_dialog(FileDialogAction action, std::uint8_t version);
 	static void on_file_dialog_closed(void *userdata, const char *const *filelist, int filter);
@@ -102,6 +105,8 @@ private:
 	char extendedStructureLabelBuffer[isobus::task_controller_object::DeviceObject::MAX_EXTENDED_STRUCTURE_LABEL_LENGTH + 1] = { 0 };
 	char hexIsoNameBuffer[17] = { 0 };
 	char languageCodeBuffer[3] = { 0 };
+	char templateDesignatorBuffer[129] = { 0 };
+	char templateIsoNameBuffer[17] = { 0 };
 	std::vector<DDOPValidationFinding> validationFindings;
 	std::string lastFileName;
 	std::string errorFileName;
@@ -118,6 +123,13 @@ private:
 	int numberDecimalsBuffer = 0;
 	int offsetBuffer = 0;
 	int addChildComboIndex = 0;
+	int templateVersionBuffer = 4;
+	int templateSectionCountBuffer = 1;
+	int templateSectionWidthBuffer_cm = 0;
+	int templateProductCountBuffer = 1;
+	int templateProductKindBuffer = 0;
+	int templateConnectorTypeBuffer = 0;
+	DDOPTemplate templateType = DDOPTemplate::Sprayer;
 	float scaleBuffer = 0.0f;
 	std::uint16_t selectedObjectID = 0xFFFF;
 	std::uint8_t fileDialogVersion = 3;
@@ -126,6 +138,7 @@ private:
 	FileDialogAction fileDialogAction = FileDialogAction::OpenDDOP;
 	bool saveModal = false;
 	bool showSectionLayout = false;
+	bool templateBuildFailed = false;
 	bool currentPoolValid = false;
 };
 
