@@ -50,7 +50,24 @@ Save at version 3 unless every TC you target is version 4. AgIsoStack lowers the
 
 Prebuilt binaries for Windows, Linux and macOS 11+ (Apple Silicon) are attached to every [release](https://github.com/Open-Agriculture/AgIsoDDOPGenerator/releases).
 
-The Linux binary has SDL3 built in and links OpenGL dynamically:
+On Linux, the simplest download is `AgIsoDDOPGenerator-x86_64.AppImage`, a single file that runs
+in place, with nothing to unpack or install:
+
+```
+chmod +x AgIsoDDOPGenerator-x86_64.AppImage
+./AgIsoDDOPGenerator-x86_64.AppImage path/to/file.ddop
+```
+
+It runs on 64-bit x86 distributions with glibc 2.35 or newer (Ubuntu 22.04 and later). It needs
+`fusermount` from fuse3, which current desktops ship; where FUSE is missing, as in most containers,
+add `--appimage-extract-and-run`. Like the plain binary it uses the system's OpenGL, so if it
+reports `libOpenGL.so.0` missing, install the packages below.
+
+The AppImage does not register itself with the desktop. To open a DDOP by double-clicking it, unpack
+the Linux archive as well, copy the AppImage to `/usr/local/bin/AgIsoDDOPGenerator`, and run the
+archive's install commands below except the line that installs the binary.
+
+The Linux archive's binary has SDL3 built in and links OpenGL dynamically:
 
 ```
 sudo apt install libgl1 libopengl0
@@ -117,6 +134,14 @@ cmake --build build
 ```
 
 Then run `./build/AgIsoDDOPGenerator`.
+
+To pack your build as an AppImage, as the release does, install `squashfs-tools` and `curl` and run:
+
+```
+packaging/appimage/build-appimage.sh build
+```
+
+Build on the oldest distribution you want the AppImage to run on, since it uses the host's glibc.
 
 ### Community
 
