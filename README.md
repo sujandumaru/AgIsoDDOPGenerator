@@ -15,6 +15,7 @@ When used in combination with AgIsoStack (or any other TC client), it provides a
 * Supports dynamically editing any DDOP or creating one from scratch
 * Compatible with both TC version 3 and 4, and detects which one a file uses when opening it, showing it in the title bar
 * Opens a DDOP dropped onto the window, and keeps a list of recent files
+* Undo and redo for every edit, and a warning before unsaved changes are lost
 * A Summary window that lists what a DDOP holds, and a read-only mode for looking without changing anything
 * Opens a DDOP passed on the command line, so it can be registered as your `.ddop` handler
 * Basic object pool error checking to help you find errors before loading onto a TC
@@ -32,6 +33,18 @@ When used in combination with AgIsoStack (or any other TC client), it provides a
 The left pane is the object tree, and whatever you select in it is edited in the right pane. **Create Object** adds a device element, process data, property or value presentation, and a device element gains children by referencing objects that already exist.
 
 **Edit → Check for Errors** serializes the pool and reports what a task controller would reject, including device elements that share an element number. **File → Save** writes the binary DDOP, and **File → Export as ISOXML** writes the same pool as a TASKDATA.XML.
+
+**Edit → Undo** and **Edit → Redo** step back and forward through your edits, up to the last 100. A field counts as one edit once you leave it, so typing a new name is undone in one go, while Ctrl+Z inside a field still undoes the typing there. The title bar starts with `*` while there are unsaved changes, and closing, quitting or opening another file asks whether to save them first.
+
+| Shortcut | Does |
+| --- | --- |
+| Ctrl+N | File → New |
+| Ctrl+O | File → Open |
+| Ctrl+S | File → Save |
+| Ctrl+Z | Edit → Undo |
+| Ctrl+Y or Ctrl+Shift+Z | Edit → Redo |
+
+On macOS, use Cmd in place of Ctrl.
 
 ### Looking inside a DDOP
 
