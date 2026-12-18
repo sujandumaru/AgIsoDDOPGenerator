@@ -65,3 +65,11 @@ target_include_directories(recent_files_test
                            PRIVATE "${PROJECT_SOURCE_DIR}/include")
 
 add_test(NAME recent_files COMMAND recent_files_test)
+
+add_executable(undo_history_test undo_history_test.cpp)
+set_property(TARGET undo_history_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET undo_history_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_include_directories(undo_history_test
+                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
+
+add_test(NAME undo_history COMMAND undo_history_test)
