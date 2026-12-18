@@ -22,6 +22,7 @@
 #include "task_data_import.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -173,6 +174,10 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 			    (lEvent.window.windowID == SDL_GetWindowID(lpWindow)))
 			{
 				shouldExit = true;
+			}
+			if ((SDL_EVENT_DROP_FILE == lEvent.type) && (nullptr != lEvent.drop.data))
+			{
+				open_dropped_file(lEvent.drop.data);
 			}
 		}
 
@@ -649,6 +654,41 @@ void DDOPGeneratorGUI::show_file_dialog(FileDialogAction action, std::uint8_t ve
 		}
 		SDL_ShowSaveFileDialog(on_file_dialog_closed, userdata, SDL_GL_GetCurrentWindow(), nullptr, 0, defaultLocation.c_str());
 	}
+}
+
+void DDOPGeneratorGUI::open_dropped_file(const std::string &path)
+{
+	// A drop while a dialog, the save modal or any popup is open would swap the pool out from under it.
+	// When several files are dropped at once, the first one is opened and the rest are ignored.
+	if ((nullptr != fileDialogHandoff) || saveModal || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
+	{
+		return;
+	}
+
+	const std::size_t nameStart = path.find_last_of("/\\") + 1; // npos + 1 is 0
+	const std::size_t dot = path.find_last_of('.');
+	std::string extension = ((std::string::npos != dot) && (dot > nameStart)) ? path.substr(dot + 1) : "";
+
+	std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char character) {
+		return static_cast<char>(std::tolower(character));
+	});
+
+	if ("xml" == extension)
+	{
+		// Read at the version File > New uses, as there is no menu here to pick one
+		fileDialogAction = FileDialogAction::ImportTaskData;
+		fileDialogVersion = isobus::DeviceDescriptorObjectPool::get_max_supported_task_controller_version();
+	}
+	else
+	{
+		fileDialogAction = FileDialogAction::OpenDDOP;
+		fileDialogVersion = DETECT_TC_VERSION;
+	}
+
+	// Handed over like a dialog result, so it goes through the same checks and error popups
+	fileDialogHandoff = std::make_shared<FileDialogHandoff>();
+	fileDialogHandoff->path = path;
+	fileDialogHandoff->done = true;
 }
 
 void DDOPGeneratorGUI::on_file_dialog_closed(void *userdata, const char *const *filelist, int)

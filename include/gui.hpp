@@ -47,6 +47,7 @@ private:
 	void render_validation_results();
 	void render_open_file_menu();
 	void show_file_dialog(FileDialogAction action, std::uint8_t version);
+	void open_dropped_file(const std::string &path);
 	static void on_file_dialog_closed(void *userdata, const char *const *filelist, int filter);
 	void parseElementChildrenOfElement(std::uint16_t objectID);
 	void parseChildren(std::shared_ptr<isobus::task_controller_object::DeviceElementObject> element);
