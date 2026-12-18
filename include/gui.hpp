@@ -138,6 +138,7 @@ private:
 	bool saveModal = false;
 	bool showSectionLayout = false;
 	bool showSummary = false;
+	bool readOnly = false; ///< When true, the selected object's settings and the Create Object menu are disabled, and Save cannot overwrite the file
 	bool currentPoolValid = false;
 };
 

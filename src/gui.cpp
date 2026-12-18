@@ -229,14 +229,17 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 						ImGui::Text("Object Type: ");
 						ImGui::SameLine();
 						ImGui::Text("%s", (get_object_type_string(selectedObject->get_object_type()) + " (" + selectedObject->get_table_id() + ") ").c_str());
+						// In read-only mode the settings are still shown, but nothing in them can be changed.
+						ImGui::BeginDisabled(readOnly);
 						render_current_selected_object_settings(selectedObject);
+						ImGui::EndDisabled();
 						ImGui::Separator();
 						ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.0f, 0.0f, 0.8f));
 						ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.0f, 0.0f, 0.7f));
 						ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 0.0f, 0.0f, 0.6f));
 						const bool isRootElement = is_undeletable_root_element(selectedObject);
 
-						ImGui::BeginDisabled(isRootElement);
+						ImGui::BeginDisabled(isRootElement || readOnly);
 						if ((selectedObject->get_object_type() != isobus::task_controller_object::ObjectTypes::Device) &&
 						    ImGui::Button("Delete Object"))
 						{
@@ -413,7 +416,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 			{
 				ImGui::BeginDisabled();
 			}
-			if (ImGui::MenuItem("Save", "Overwrite current DDOP file"))
+			if (ImGui::MenuItem("Save", readOnly ? "Turn off Edit > Read Only to overwrite the file" : "Overwrite current DDOP file", false, !readOnly))
 			{
 				if (lastFileName.empty())
 				{
@@ -462,12 +465,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 
 		if (true == ImGui::BeginMenu("Edit"))
 		{
-			if (!currentPoolValid)
-			{
-				ImGui::BeginDisabled();
-			}
-
-			if (true == ImGui::MenuItem("Check for Errors", "Check the DDOP against the ISO 11783-10 rules a TC applies"))
+			if (true == ImGui::MenuItem("Check for Errors", "Check the DDOP against the ISO 11783-10 rules a TC applies", false, currentPoolValid))
 			{
 				if ((nullptr != currentObjectPool) && currentPoolValid)
 				{
@@ -476,14 +474,13 @@ bool DDOPGeneratorGUI::render_menu_bar()
 					shouldShowValidationResults = true;
 				}
 			}
-			else if (!currentPoolValid)
-			{
-				ImGui::EndDisabled();
-			}
+			ImGui::Separator();
+			ImGui::MenuItem("Read Only", "Look at a DDOP without changing it by accident", &readOnly);
 			ImGui::EndMenu();
 		}
 
-		if ((nullptr == currentObjectPool) || (false == currentPoolValid))
+		const bool createObjectDisabled = (nullptr == currentObjectPool) || (false == currentPoolValid) || readOnly;
+		if (createObjectDisabled)
 		{
 			ImGui::BeginDisabled();
 		}
@@ -521,7 +518,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 			ImGui::EndMenu();
 		}
 
-		if ((nullptr == currentObjectPool) || (false == currentPoolValid))
+		if (createObjectDisabled)
 		{
 			ImGui::EndDisabled();
 		}
@@ -2482,7 +2479,7 @@ std::string DDOPGeneratorGUI::get_window_title() const
 	{
 		const std::string fileName = lastFileName.empty() ? "Untitled" : lastFileName.substr(lastFileName.find_last_of("/\\") + 1);
 
-		retVal = fileName + " (TC version " + std::to_string(currentObjectPool->get_task_controller_compatibility_level()) + ") - " + retVal;
+		retVal = fileName + " (TC version " + std::to_string(currentObjectPool->get_task_controller_compatibility_level()) + ")" + (readOnly ? " [read-only]" : "") + " - " + retVal;
 	}
 	return retVal;
 }
