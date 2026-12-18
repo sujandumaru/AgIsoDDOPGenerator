@@ -27,7 +27,12 @@ jobs:
             mkdir -p "verify/$os"
             tar -xzf "$os-executable.tar.gz" -C "verify/$os"
             test -x "verify/$os/AgIsoDDOPGenerator"
+            test -x "verify/$os/agisoddop"
+            test -f "verify/$os/AgIsoDDOPGenerator.cmake"
           done
+          # The Linux tool runs on this runner, so check that it starts
+          verify/linux/agisoddop --version
+          unzip -l windows-executable.zip | grep -q "agisoddop.exe"
       - name: Attach Packages To Release
         env:
           GH_TOKEN: ${{ github.token }}

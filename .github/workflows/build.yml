@@ -23,7 +23,7 @@ jobs:
           cmake -S . -B build -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DCAN_DRIVER=None -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release
       - name: Package
-        run: Compress-Archive -Path build/Release/AgIsoDDOPGenerator.exe -DestinationPath windows-executable.zip
+        run: Compress-Archive -Path build/Release/AgIsoDDOPGenerator.exe, build/Release/agisoddop.exe, cmake/AgIsoDDOPGenerator.cmake -DestinationPath windows-executable.zip
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -45,7 +45,10 @@ jobs:
           cmake -S . -B build -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DCAN_DRIVER=None -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release
       - name: Package
-        run: tar -czf macos-executable.tar.gz -C build AgIsoDDOPGenerator
+        run: |
+          cp cmake/AgIsoDDOPGenerator.cmake build/
+          tar -czf macos-executable.tar.gz -C build AgIsoDDOPGenerator agisoddop \
+            AgIsoDDOPGenerator.cmake
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -77,9 +80,10 @@ jobs:
       - name: Package
         run: |
           cp packaging/agisoddopgenerator.desktop packaging/agisoddopgenerator.xml \
-            packaging/agisoddopgenerator.svg build/
-          tar -czf linux-executable.tar.gz -C build AgIsoDDOPGenerator \
-            agisoddopgenerator.desktop agisoddopgenerator.xml agisoddopgenerator.svg
+            packaging/agisoddopgenerator.svg cmake/AgIsoDDOPGenerator.cmake build/
+          tar -czf linux-executable.tar.gz -C build AgIsoDDOPGenerator agisoddop \
+            agisoddopgenerator.desktop agisoddopgenerator.xml agisoddopgenerator.svg \
+            AgIsoDDOPGenerator.cmake
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7
         with:
