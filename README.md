@@ -19,6 +19,7 @@ When used in combination with AgIsoStack (or any other TC client), it provides a
 * Saves DDOPs as `.ddop` by default and still opens `.iop` DDOPs from 1.2.0 and earlier (the extension is a convention; ISO 11783 only defines the binary layout)
 * Exports the same pool as an ISOXML `TASKDATA.XML`
 * Exports the pool as a C/C++ header that firmware can include, with named constants for its object IDs, element numbers and DDIs
+* Comes with `agisoddop`, a command-line tool that checks, describes and converts DDOPs for scripts, CI and firmware builds
 * Looks each DDI up in the ISO 11783-11 data dictionary and shows its name next to the number
 * Completely free and open source alternative to many paid products!
 
@@ -46,6 +47,32 @@ SPRAYER_DDOP_DPD_ACTUAL_RATE_DDI   /* DDI of the process data "Actual Rate" */
 ```
 
 With AgIsoStack++, hand the bytes to the TC client with `configure(SPRAYER_DDOP_DATA, SPRAYER_DDOP_SIZE, ...)`, and use the constants in your value request and value command callbacks. A designator with no ASCII letters or digits, such as `%`, is named by its object ID, and objects whose names would clash all get their object ID added, such as `SPRAYER_DDOP_DET_SECTION_30_ID`. The header doesn't update itself, so export it again after every change to the DDOP; the size and CRC-32 in its comment make an old one easy to spot.
+
+### Command line
+
+`agisoddop` is shipped next to the editor and runs the same code with no window, so a script, a CI job or a firmware build can use it:
+
+```
+agisoddop check sprayer.ddop                  # report errors and warnings
+agisoddop info sprayer.ddop                   # device, labels, object counts and DDIs
+agisoddop export-c sprayer.ddop sprayer_ddop.h
+agisoddop to-isoxml sprayer.ddop TASKDATA.XML
+agisoddop from-isoxml TASKDATA.XML sprayer.ddop --device 2
+```
+
+`--tc-version 3` or `4` sets the version to write the output at, and the one to try first when reading; a DDOP that is not valid at that version is read at the other one, as **File → Open** does. Without it, `export-c` and `to-isoxml` keep the version the DDOP was read at and `from-isoxml` writes version 4. `export-c --prefix NAME` overrides the prefix taken from the header's file name, `check --strict` fails on warnings too, and `from-isoxml` needs `--device N` when the file holds more than one device. `agisoddop --help` lists every option.
+
+The exit code is 0 on success, 1 when `check` finds an error (or a warning with `--strict`), 2 for a wrong command line, and 3 when a file can't be read, isn't a valid DDOP or ISOXML file, or can't be written.
+
+To keep the `.ddop` file as the source of truth in a CMake firmware project, include `AgIsoDDOPGenerator.cmake` from the release package (or from `cmake/` here) and let the build export the header:
+
+```cmake
+include(path/to/AgIsoDDOPGenerator.cmake)
+agisoddop_export_c_header(my_firmware DDOP sprayer.ddop HEADER sprayer_ddop.h
+                          TC_VERSION 3)
+```
+
+The header is exported again whenever the DDOP changes, and its folder is added to the target's include path. `PREFIX` sets the names' prefix. The helper finds `agisoddop` on the `PATH`; set `AGISODDOP_EXECUTABLE` to its full path otherwise.
 
 ### TC version 3 or 4
 
@@ -132,7 +159,7 @@ cmake -S . -B build
 cmake --build build
 ```
 
-Then run `./build/AgIsoDDOPGenerator`.
+Then run `./build/AgIsoDDOPGenerator`, or `./build/agisoddop` for the command-line tool.
 
 ### Community
 
