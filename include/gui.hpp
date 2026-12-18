@@ -90,6 +90,7 @@ private:
 	void reset_undo_history();
 	void commit_pool_edit();
 	void track_pool_edits();
+	bool has_unsaved_changes() const;
 	bool can_undo() const;
 	bool can_redo() const;
 	void undo_pool_edit();

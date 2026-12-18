@@ -2521,7 +2521,7 @@ std::string DDOPGeneratorGUI::get_window_title() const
 	{
 		const std::string fileName = lastFileName.empty() ? "Untitled" : lastFileName.substr(lastFileName.find_last_of("/\\") + 1);
 
-		retVal = fileName + " (TC version " + std::to_string(currentObjectPool->get_task_controller_compatibility_level()) + ")" + (readOnly ? " [read-only]" : "") + " - " + retVal;
+		retVal = (has_unsaved_changes() ? "*" : "") + fileName + " (TC version " + std::to_string(currentObjectPool->get_task_controller_compatibility_level()) + ")" + (readOnly ? " [read-only]" : "") + " - " + retVal;
 	}
 	return retVal;
 }
@@ -2608,6 +2608,8 @@ bool DDOPGeneratorGUI::save_ddop(const std::string &path)
 	{
 		lastFileName = path;
 		remember_recent_file(path);
+		commit_pool_edit();
+		undoHistory.mark_saved();
 	}
 	return retVal;
 }
@@ -2782,6 +2784,11 @@ void DDOPGeneratorGUI::track_pool_edits()
 	{
 		commit_pool_edit();
 	}
+}
+
+bool DDOPGeneratorGUI::has_unsaved_changes() const
+{
+	return (nullptr != currentObjectPool) && currentPoolValid && (uncommittedEdit || undoHistory.is_modified());
 }
 
 bool DDOPGeneratorGUI::can_undo() const
