@@ -34,3 +34,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" linux-executable.tar.gz macos-executable.tar.gz windows-executable.zip --clobber
+      - name: Download Windows Installer
+        uses: actions/download-artifact@v7
+        with:
+          name: windows-installer
+      - name: Attach Windows Installer To Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          test -s windows-installer.exe
+          gh release upload "$TAG" windows-installer.exe --clobber
