@@ -12,6 +12,8 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
+#include "browser_file_dialogs.hpp"
+#include "browser_files.hpp"
 #include "ddop_file.hpp"
 #include "ddop_summary.hpp"
 #include "ddop_validator.hpp"
@@ -407,6 +409,8 @@ bool DDOPGeneratorGUI::render_menu_bar()
 				}
 				ImGui::EndMenu();
 			}
+#ifndef __EMSCRIPTEN__
+			// A page loses the files it was given when it reloads, so the browser build has no recent files
 			if (ImGui::BeginMenu("Open Recent", (nullptr == fileDialogHandoff) && !recentFiles.empty()))
 			{
 				std::string chosenFile;
@@ -438,6 +442,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 					open_path(chosenFile, FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
 				}
 			}
+#endif
 			if (ImGui::BeginMenu("Import ISOXML", nullptr == fileDialogHandoff))
 			{
 				if (ImGui::MenuItem("Version 3", "Load a device from an ISOXML TASKDATA.XML file as version 3"))
@@ -459,6 +464,13 @@ bool DDOPGeneratorGUI::render_menu_bar()
 			{
 				ImGui::BeginDisabled();
 			}
+#ifdef __EMSCRIPTEN__
+			// A page can't write over the user's file, so Save downloads a copy under the same name
+			if (ImGui::MenuItem("Save", readOnly ? "Turn off Edit > Read Only to save the file" : "Download the current DDOP", false, !readOnly))
+			{
+				show_file_dialog(FileDialogAction::SaveDDOP, currentObjectPool->get_task_controller_compatibility_level());
+			}
+#else
 			if (ImGui::MenuItem("Save", readOnly ? "Turn off Edit > Read Only to overwrite the file" : "Overwrite current DDOP file", false, !readOnly))
 			{
 				if (lastFileName.empty())
@@ -470,6 +482,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 					saveModal = true;
 				}
 			}
+#endif
 			if (ImGui::BeginMenu("Save as"))
 			{
 				if (ImGui::MenuItem("Version 3", "Save current DDOP to a file as version 3"))
@@ -707,6 +720,21 @@ void DDOPGeneratorGUI::show_file_dialog(FileDialogAction action, std::uint8_t ve
 	fileDialogHandoff = std::make_shared<FileDialogHandoff>();
 	auto userdata = new std::shared_ptr<FileDialogHandoff>(fileDialogHandoff);
 
+#ifdef __EMSCRIPTEN__
+	if ((FileDialogAction::OpenDDOP == action) || (FileDialogAction::ImportTaskData == action))
+	{
+		browser_show_open_file_dialog(on_file_dialog_closed, userdata);
+	}
+	else
+	{
+		// No save dialog in a page: the file goes to the browser as a download, named after the open file
+		const bool isDDOP = (FileDialogAction::SaveDDOP == action);
+		const std::string path = browser_download_path(isDDOP ? lastFileName : "", isDDOP ? "device_descriptor_object_pool.ddop" : "TASKDATA.XML");
+		const char *const fileList[] = { path.c_str(), nullptr };
+
+		on_file_dialog_closed(userdata, fileList, -1);
+	}
+#else
 	// Absolute, because the Linux portal is another process and would resolve a bare name against its own directory
 	std::string folder = lastFileName.substr(0, lastFileName.find_last_of("/\\") + 1);
 
@@ -735,6 +763,7 @@ void DDOPGeneratorGUI::show_file_dialog(FileDialogAction action, std::uint8_t ve
 		}
 		SDL_ShowSaveFileDialog(on_file_dialog_closed, userdata, SDL_GL_GetCurrentWindow(), nullptr, 0, defaultLocation.c_str());
 	}
+#endif
 }
 
 void DDOPGeneratorGUI::open_dropped_file(const std::string &path)
@@ -777,6 +806,7 @@ void DDOPGeneratorGUI::open_path(const std::string &path, FileDialogAction actio
 
 void DDOPGeneratorGUI::load_recent_files()
 {
+#ifndef __EMSCRIPTEN__ // A page has nowhere to keep the list between visits
 	char *preferencesFolder = SDL_GetPrefPath("Open-Agriculture", "AgIsoDDOPGenerator");
 
 	if (nullptr == preferencesFolder)
@@ -795,6 +825,7 @@ void DDOPGeneratorGUI::load_recent_files()
 		recentFiles = parse_recent_files(std::string(fileData, fileSize));
 		SDL_free(fileData);
 	}
+#endif
 }
 
 void DDOPGeneratorGUI::save_recent_files()
@@ -1012,7 +1043,11 @@ void DDOPGeneratorGUI::render_open_file_menu()
 
 	render_log_error_popup("Error Loading DDOP", (errorFileName + " could not be read, or is not a valid version 3 or version 4 DDOP.").c_str());
 	render_log_error_popup("Error Loading XML File", ("There were errors reading " + taskDataFileName + ":").c_str());
+#ifdef __EMSCRIPTEN__
+	render_log_error_popup("Error Opening File Dialog", "The browser could not read the picked file.");
+#else
 	render_log_error_popup("Error Opening File Dialog", "The file dialog could not be shown. On Linux it needs a desktop portal or zenity.");
+#endif
 }
 
 void DDOPGeneratorGUI::parseElementChildrenOfElement(std::uint16_t aObjectID)
@@ -2561,7 +2596,11 @@ void DDOPGeneratorGUI::render_save()
 
 	if (ImGui::BeginPopupModal("Save Success", NULL, ImGuiWindowFlags_AlwaysAutoResize))
 	{
+#ifdef __EMSCRIPTEN__
+		ImGui::Text("The file was handed to your browser as a download.");
+#else
 		ImGui::Text("File was saved.");
+#endif
 
 		if (ImGui::Button("OK", ImVec2(120 * ImGui::GetStyle().FontScaleDpi, 0)))
 		{
@@ -2591,7 +2630,11 @@ void DDOPGeneratorGUI::render_save()
 
 static bool write_file(const std::string &path, const void *data, std::size_t size)
 {
+#ifdef __EMSCRIPTEN__
+	const bool retVal = browser_offer_download(path, data, size);
+#else
 	const bool retVal = SDL_SaveFile(path.c_str(), data, size);
+#endif
 
 	if (!retVal)
 	{

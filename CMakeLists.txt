@@ -48,6 +48,7 @@ target_sources(
   AgIsoDDOPGenerator
   PRIVATE src/main.cpp
           src/gui.cpp
+          src/browser_files.cpp
           src/section_layout.cpp
           src/ddop_validator.cpp
           src/ddop_file.cpp
@@ -76,6 +77,7 @@ target_link_libraries(
 if(EMSCRIPTEN)
   # Build a page, AgIsoDDOPGenerator.html, around web/shell.html, with the .js
   # and .wasm files beside it.
+  target_sources(AgIsoDDOPGenerator PRIVATE src/browser_file_dialogs.cpp)
   set_target_properties(AgIsoDDOPGenerator PROPERTIES SUFFIX ".html")
   target_link_options(
     AgIsoDDOPGenerator PRIVATE -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
