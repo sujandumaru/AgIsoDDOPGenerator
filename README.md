@@ -47,6 +47,8 @@ SPRAYER_DDOP_DPD_ACTUAL_RATE_DDI   /* DDI of the process data "Actual Rate" */
 
 With AgIsoStack++, hand the bytes to the TC client with `configure(SPRAYER_DDOP_DATA, SPRAYER_DDOP_SIZE, ...)`, and use the constants in your value request and value command callbacks. A designator with no ASCII letters or digits, such as `%`, is named by its object ID, and objects whose names would clash all get their object ID added, such as `SPRAYER_DDOP_DET_SECTION_30_ID`. The header doesn't update itself, so export it again after every change to the DDOP; the size and CRC-32 in its comment make an old one easy to spot.
 
+[examples/firmware_loader](examples/firmware_loader/README.md) is a small sprayer ECU built this way, from the exported header to a running AgIsoStack++ TC client. It shows how to put the NAME each unit claims into the pool at startup, and has a self test against AgIsoStack++'s TC server on a virtual CAN bus.
+
 ### TC version 3 or 4
 
 A DDOP file does not record which task controller version it was built for. **File → Open** asks which version to read it as, and **Save As** asks which version to write.
