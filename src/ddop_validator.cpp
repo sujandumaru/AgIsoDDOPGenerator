@@ -49,6 +49,12 @@ constexpr std::size_t MAX_DESIGNATOR_CHARACTERS = 32;
 constexpr std::uint16_t REQUEST_DEFAULT_PROCESS_DATA_DDI = 0xDFFF;
 constexpr std::uint8_t ALL_TRIGGER_METHODS = 0x1F;
 
+constexpr std::uint16_t ACTUAL_WORK_STATE_DDI = 141;
+constexpr std::uint16_t FIRST_ACTUAL_CONDENSED_WORK_STATE_DDI = 161;
+constexpr std::uint16_t LAST_ACTUAL_CONDENSED_WORK_STATE_DDI = 176;
+constexpr std::uint16_t FIRST_SETPOINT_CONDENSED_WORK_STATE_DDI = 290;
+constexpr std::uint16_t LAST_SETPOINT_CONDENSED_WORK_STATE_DDI = 305;
+
 template<typename T>
 static std::vector<std::shared_ptr<T>> objects_of_type(isobus::DeviceDescriptorObjectPool &pool)
 {
@@ -549,6 +555,50 @@ static void check_unreferenced_objects(isobus::DeviceDescriptorObjectPool &pool,
 	}
 }
 
+static bool is_settable(const std::shared_ptr<DeviceProcessDataObject> &processData)
+{
+	return 0 != (processData->get_properties_bitfield() & static_cast<std::uint8_t>(DeviceProcessDataObject::PropertiesBit::Settable));
+}
+
+static std::vector<std::shared_ptr<DeviceElementObject>> section_elements(isobus::DeviceDescriptorObjectPool &pool)
+{
+	std::vector<std::shared_ptr<DeviceElementObject>> retVal;
+
+	for (const auto &element : objects_of_type<DeviceElementObject>(pool))
+	{
+		if (DeviceElementObject::Type::Section == element->get_type())
+		{
+			retVal.push_back(element);
+		}
+	}
+	return retVal;
+}
+
+// AgOpenGPS's task controller (AOG-TaskController, MyTCServer::activate_object_pool) looks for exactly these three ways
+// to switch sections, newest first, and logs "No supported section control method detected" when a pool has none
+static void check_section_control_method(isobus::DeviceDescriptorObjectPool &pool, std::vector<DDOPValidationFinding> &findings)
+{
+	const auto sections = section_elements(pool);
+
+	if (sections.empty())
+	{
+		return;
+	}
+
+	for (const auto &processData : objects_of_type<DeviceProcessDataObject>(pool))
+	{
+		const std::uint16_t ddi = processData->get_ddi();
+
+		if (((ddi >= FIRST_SETPOINT_CONDENSED_WORK_STATE_DDI) && (ddi <= LAST_SETPOINT_CONDENSED_WORK_STATE_DDI)) ||
+		    ((ddi >= FIRST_ACTUAL_CONDENSED_WORK_STATE_DDI) && (ddi <= LAST_ACTUAL_CONDENSED_WORK_STATE_DDI) && is_settable(processData)) ||
+		    ((ACTUAL_WORK_STATE_DDI == ddi) && is_settable(processData)))
+		{
+			return;
+		}
+	}
+	findings.push_back({ Severity::Warning, "The pool has " + std::to_string(sections.size()) + " section element(s), but no process data a TC can switch them with: no Setpoint Condensed Work State (DDI 290 to 305), no settable Actual Condensed Work State (DDI 161 to 176) and no settable Actual Work State (DDI 141). AgOpenGPS's task controller looks for exactly these and gives the implement no section control without one." });
+}
+
 static void check_stack_read_back(isobus::DeviceDescriptorObjectPool &pool, bool foundAnError, std::vector<DDOPValidationFinding> &findings)
 {
 	std::vector<std::uint8_t> binaryPool;
@@ -599,6 +649,7 @@ std::vector<DDOPValidationFinding> validate_ddop(isobus::DeviceDescriptorObjectP
 	check_default_process_data(pool, findings);
 	check_value_presentations(pool, findings);
 	check_unreferenced_objects(pool, findings);
+	check_section_control_method(pool, findings);
 	check_stack_read_back(pool, foundAnError, findings);
 
 	std::stable_partition(findings.begin(), findings.end(), [](const DDOPValidationFinding &finding) {

@@ -242,6 +242,58 @@ static void check_read_back_sees_a_dropped_field()
 	CHECK(fires(validate_ddop(*truncated), "does not reproduce the same bytes"));
 }
 
+// Adds a boom under the device element with the given number of sections, each with a working width
+static void add_boom_with_sections(isobus::DeviceDescriptorObjectPool &pool, std::uint16_t sectionCount)
+{
+	constexpr std::uint16_t BOOM_ID = 100;
+	constexpr std::uint16_t FIRST_SECTION_ID = 200;
+	constexpr std::uint16_t FIRST_WIDTH_ID = 600;
+
+	CHECK(pool.add_device_element("Boom", 1, 1, DeviceElementObject::Type::Function, BOOM_ID));
+
+	for (std::uint16_t i = 0; i < sectionCount; i++)
+	{
+		const std::uint16_t sectionID = FIRST_SECTION_ID + i;
+		const std::uint16_t widthID = FIRST_WIDTH_ID + i;
+
+		CHECK(pool.add_device_element("Section " + std::to_string(i + 1), 2 + i, BOOM_ID, DeviceElementObject::Type::Section, sectionID));
+		CHECK(pool.add_device_property("Width", 3000, 67, 0xFFFF, widthID));
+		std::static_pointer_cast<DeviceElementObject>(pool.get_object_by_id(sectionID))->add_reference_to_child_object(widthID);
+	}
+}
+
+static void add_process_data_to(isobus::DeviceDescriptorObjectPool &pool, std::uint16_t elementID, std::uint16_t ddi, std::uint8_t properties, std::uint16_t objectID)
+{
+	CHECK(pool.add_device_process_data("DDI " + std::to_string(ddi), ddi, 0xFFFF, properties, 0x08, objectID));
+	std::static_pointer_cast<DeviceElementObject>(pool.get_object_by_id(elementID))->add_reference_to_child_object(objectID);
+}
+
+static void check_sections_need_a_way_to_be_switched()
+{
+	const char *rule = "no process data a TC can switch them with";
+	auto noSwitch = make_clean_pool(4);
+	add_boom_with_sections(*noSwitch, 2);
+
+	// Actual Work State that is not settable only reports, so it does not count
+	add_process_data_to(*noSwitch, 200, 141, 0x00, 900);
+	CHECK(1 == times_fired(validate_ddop(*noSwitch), rule));
+
+	auto settableWorkState = make_clean_pool(4);
+	add_boom_with_sections(*settableWorkState, 2);
+	add_process_data_to(*settableWorkState, 200, 141, 0x02, 900);
+	CHECK(!fires(validate_ddop(*settableWorkState), rule));
+
+	auto settableCondensed = make_clean_pool(4);
+	add_boom_with_sections(*settableCondensed, 2);
+	add_process_data_to(*settableCondensed, 100, 161, 0x02, 900);
+	CHECK(!fires(validate_ddop(*settableCondensed), rule));
+
+	auto condensedSetpoint = make_clean_pool(4);
+	add_boom_with_sections(*condensedSetpoint, 2);
+	add_process_data_to(*condensedSetpoint, 100, 290, 0x02, 900);
+	CHECK(!fires(validate_ddop(*condensedSetpoint), rule));
+}
+
 // Every warning rule fires at least once, so none of them is dead code
 static void check_every_warning_fires()
 {
@@ -289,6 +341,7 @@ int main(int argc, char **argv)
 	check_scale_outside_range_is_reported();
 	check_several_elements_under_the_device_object_are_silent();
 	check_read_back_sees_a_dropped_field();
+	check_sections_need_a_way_to_be_switched();
 	check_every_warning_fires();
 
 	// Pool files given on the command line are checked too, for real vendor DDOPs that cannot be redistributed here
