@@ -28,9 +28,16 @@ jobs:
             tar -xzf "$os-executable.tar.gz" -C "verify/$os"
             test -x "verify/$os/AgIsoDDOPGenerator"
           done
+          chmod +x AgIsoDDOPGenerator-x86_64.AppImage
+          mkdir -p verify/appimage
+          (cd verify/appimage && ../../AgIsoDDOPGenerator-x86_64.AppImage --appimage-extract >/dev/null)
+          test -x verify/appimage/squashfs-root/usr/bin/AgIsoDDOPGenerator
+          test -f verify/appimage/squashfs-root/agisoddopgenerator.desktop
       - name: Attach Packages To Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" linux-executable.tar.gz macos-executable.tar.gz windows-executable.zip --clobber
+        run: |
+          gh release upload "$TAG" linux-executable.tar.gz AgIsoDDOPGenerator-x86_64.AppImage \
+            macos-executable.tar.gz windows-executable.zip --clobber
