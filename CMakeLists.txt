@@ -43,8 +43,9 @@ add_subdirectory(submodules/sdl EXCLUDE_FROM_ALL)
 add_subdirectory(submodules/tinyxml2 EXCLUDE_FROM_ALL)
 
 # The DDOP logic that needs no window, shared by the editor and the tests
-target_sources(ddop_core PRIVATE src/ddop_validator.cpp
-                                 src/task_data_import.cpp src/c_export.cpp)
+target_sources(
+  ddop_core PRIVATE src/ddop_validator.cpp src/task_data_import.cpp
+                    src/c_export.cpp src/ddop_files.cpp)
 target_include_directories(ddop_core PUBLIC "include")
 target_link_libraries(
   ddop_core

@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 #include "c_export.hpp"
+#include "ddop_files.hpp"
 #include "ddop_validator.hpp"
 #include "icon.hpp"
 #include "imgui.h"
@@ -787,24 +788,16 @@ void DDOPGeneratorGUI::render_open_file_menu()
 			}
 			else
 			{
-				bool opened = false;
+				auto openedPool = read_binary_ddop(loadedIopData, fileDialogVersion);
 
-				for (const std::uint8_t version : { fileDialogVersion, static_cast<std::uint8_t>((3 == fileDialogVersion) ? 4 : 3) })
+				if (nullptr != openedPool)
 				{
-					auto openedPool = std::make_unique<isobus::DeviceDescriptorObjectPool>(version);
-
-					if (true == openedPool->deserialize_binary_object_pool(loadedIopData, isobus::NAME(0)))
-					{
-						currentObjectPool = std::move(openedPool);
-						selectedObjectID = 0xFFFF;
-						currentPoolValid = true;
-						lastFileName = selectedFileToRead;
-						opened = true;
-						break;
-					}
+					currentObjectPool = std::move(openedPool);
+					selectedObjectID = 0xFFFF;
+					currentPoolValid = true;
+					lastFileName = selectedFileToRead;
 				}
-
-				if (!opened)
+				else
 				{
 					ImGui::OpenPopup("Error Loading DDOP");
 				}
@@ -2331,14 +2324,8 @@ bool DDOPGeneratorGUI::export_task_data(const std::string &path)
 bool DDOPGeneratorGUI::export_c_header(const std::string &path, std::uint8_t version)
 {
 	// The header holds the pool at the version picked in the menu, but exporting leaves the open DDOP's version as it was
-	const std::uint8_t previousVersion = currentObjectPool->get_task_controller_compatibility_level();
 	std::string header;
-
-	currentObjectPool->set_task_controller_compatibility_level(version);
-	const bool generated = generate_c_header(*currentObjectPool, c_export_prefix_from_path(path), header);
-	currentObjectPool->set_task_controller_compatibility_level(previousVersion);
-
-	return generated && write_file(path, header.data(), header.size());
+	return generate_c_header_at_version(*currentObjectPool, version, c_export_prefix_from_path(path), header) && write_file(path, header.data(), header.size());
 }
 
 void DDOPGeneratorGUI::render_all_objects()

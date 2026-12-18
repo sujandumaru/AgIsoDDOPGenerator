@@ -38,6 +38,15 @@ add_test(NAME c_export_example_v4
          COMMAND c_export_test "${PROJECT_SOURCE_DIR}/examples/EXAMPLE_V4.ddop"
                  4)
 
+add_executable(ddop_files_test ddop_files_test.cpp)
+set_property(TARGET ddop_files_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET ddop_files_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_link_libraries(ddop_files_test PRIVATE ddop_core)
+
+add_test(NAME ddop_files
+         COMMAND ddop_files_test "${PROJECT_SOURCE_DIR}/examples/EXAMPLE.ddop"
+                 "${PROJECT_SOURCE_DIR}/examples/EXAMPLE_V4.ddop")
+
 # Export both example DDOPs at build time and compile the headers as strict C99
 # and as C++, the way firmware would include them
 enable_language(C)
