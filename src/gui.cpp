@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 #include "ddop_file.hpp"
+#include "ddop_summary.hpp"
 #include "ddop_validator.hpp"
 #include "icon.hpp"
 #include "imgui.h"
@@ -257,6 +258,11 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 
 			ImGui::End();
 
+			if (showSummary)
+			{
+				render_summary();
+			}
+
 			if (showSectionLayout)
 			{
 				ImGui::SetNextWindowSize({ 720, 420 }, ImGuiCond_FirstUseEver);
@@ -415,6 +421,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 
 		if (true == ImGui::BeginMenu("View"))
 		{
+			ImGui::MenuItem("Summary", "List the device, object counts, sections and DDIs", &showSummary, currentPoolValid);
 			ImGui::MenuItem("Section Layout", "Draw the sections across the lateral (Y) axis", &showSectionLayout, currentPoolValid);
 			ImGui::EndMenu();
 		}
@@ -2255,6 +2262,128 @@ std::string DDOPGeneratorGUI::get_object_display_name(std::shared_ptr<isobus::ta
 	}
 
 	return displayName;
+}
+
+/// @brief Adds a row of two cells to the current table
+/// @param[in] label The left cell
+/// @param[in] value The right cell
+static void render_summary_row(const char *label, const std::string &value)
+{
+	ImGui::TableNextRow();
+	ImGui::TableNextColumn();
+	ImGui::TextUnformatted(label);
+	ImGui::TableNextColumn();
+	ImGui::TextWrapped("%s", value.empty() ? "(empty)" : value.c_str());
+}
+
+void DDOPGeneratorGUI::render_summary()
+{
+	const float scale = ImGui::GetStyle().FontScaleDpi;
+
+	ImGui::SetNextWindowSize({ 620 * scale, 560 * scale }, ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowPos({ 120 * scale, 100 * scale }, ImGuiCond_FirstUseEver);
+
+	if (ImGui::Begin("Summary", &showSummary))
+	{
+		// Worked out every frame, so it follows edits; a pool is small enough for that
+		const DDOPSummary summary = summarize_ddop(*currentObjectPool);
+		const ImGuiTableFlags tableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV;
+		char buffer[64];
+
+		if (ImGui::Button("Copy as text"))
+		{
+			SDL_SetClipboardText(summary_to_text(summary).c_str());
+		}
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("Copy this summary as plain text, to paste into a bug report or a message");
+		}
+
+		ImGui::SeparatorText("Device");
+		if (ImGui::BeginTable("SummaryDevice", 2, tableFlags))
+		{
+			ImGui::TableSetupColumn("Field", ImGuiTableColumnFlags_WidthFixed);
+			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+			render_summary_row("TC version", std::to_string(summary.tcVersion));
+
+			if (summary.hasDevice)
+			{
+				std::snprintf(buffer, sizeof(buffer), "%016llX", static_cast<unsigned long long>(summary.isoName));
+				render_summary_row("Designator", summary.designator);
+				render_summary_row("Software version", summary.softwareVersion);
+				render_summary_row("Serial number", summary.serialNumber);
+				render_summary_row("Structure label", summary.structureLabel);
+				if (4 <= summary.tcVersion)
+				{
+					render_summary_row("Extended structure label", summary.extendedStructureLabel);
+				}
+				render_summary_row("Localization label", summary.localizationLabel + ", language \"" + summary.languageCode + "\"");
+				render_summary_row("ISO NAME", buffer);
+			}
+			else
+			{
+				render_summary_row("Device", "This pool has no device object");
+			}
+			ImGui::EndTable();
+		}
+
+		ImGui::SeparatorText("Objects");
+		if (ImGui::BeginTable("SummaryObjects", 2, tableFlags))
+		{
+			ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthFixed);
+			ImGui::TableSetupColumn("Count", ImGuiTableColumnFlags_WidthStretch);
+			render_summary_row("All objects", std::to_string(summary.objectCount));
+			render_summary_row("Device elements (DET)", std::to_string(summary.deviceElementCount));
+
+			for (std::size_t type = 0; type < summary.elementTypeCounts.size(); type++)
+			{
+				if (0 != summary.elementTypeCounts[type])
+				{
+					render_summary_row(("    " + std::string(get_device_element_type_name(type))).c_str(), std::to_string(summary.elementTypeCounts[type]));
+				}
+			}
+			render_summary_row("Process data (DPD)", std::to_string(summary.processDataCount));
+			render_summary_row("Properties (DPT)", std::to_string(summary.propertyCount));
+			render_summary_row("Value presentations (DVP)", std::to_string(summary.valuePresentationCount));
+			ImGui::EndTable();
+		}
+
+		ImGui::SeparatorText("Booms and sections");
+		if (ImGui::BeginTable("SummarySections", 2, tableFlags))
+		{
+			ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthFixed);
+			ImGui::TableSetupColumn("Count", ImGuiTableColumnFlags_WidthStretch);
+			std::snprintf(buffer, sizeof(buffer), "%.3f m", static_cast<double>(summary.totalSectionWidth_mm) / 1000.0);
+			render_summary_row("Booms", std::to_string(summary.boomCount));
+			render_summary_row("Sub booms", std::to_string(summary.subBoomCount));
+			render_summary_row("Sections", std::to_string(summary.sectionCount));
+			render_summary_row("Total section width", std::string(buffer) + " (" + std::to_string(summary.sectionsWithWidth) + " of " + std::to_string(summary.sectionCount) + " sections carry a width)");
+			ImGui::EndTable();
+		}
+
+		ImGui::SeparatorText(("DDIs (" + std::to_string(summary.ddis.size()) + ")").c_str());
+		if (ImGui::BeginTable("SummaryDDIs", 3, tableFlags | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersOuter, ImVec2(0.0f, std::max(ImGui::GetContentRegionAvail().y, 200.0f * scale))))
+		{
+			ImGui::TableSetupScrollFreeze(0, 1);
+			ImGui::TableSetupColumn("DDI", ImGuiTableColumnFlags_WidthFixed);
+			ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
+			ImGui::TableSetupColumn("Objects", ImGuiTableColumnFlags_WidthFixed);
+			ImGui::TableHeadersRow();
+
+			for (const auto &use : summary.ddis)
+			{
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::Text("%u", use.ddi);
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(use.name.c_str());
+				ImGui::TableNextColumn();
+				ImGui::Text("%zu", use.objectCount);
+			}
+			ImGui::EndTable();
+		}
+	}
+	ImGui::End();
 }
 
 std::string DDOPGeneratorGUI::get_window_title() const
