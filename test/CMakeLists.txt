@@ -32,3 +32,17 @@ target_link_libraries(ddop_validator_test PRIVATE isobus::Isobus
                                                   isobus::Utility)
 
 add_test(NAME ddop_validator_rules COMMAND ddop_validator_test)
+
+add_executable(
+  ddop_templates_test
+  ddop_templates_test.cpp "${PROJECT_SOURCE_DIR}/src/ddop_templates.cpp"
+  "${PROJECT_SOURCE_DIR}/src/ddop_validator.cpp"
+  "${PROJECT_SOURCE_DIR}/src/task_data_import.cpp")
+set_property(TARGET ddop_templates_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET ddop_templates_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_include_directories(ddop_templates_test
+                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_link_libraries(ddop_templates_test
+                      PRIVATE isobus::Isobus isobus::Utility tinyxml2::tinyxml2)
+
+add_test(NAME ddop_templates COMMAND ddop_templates_test)
