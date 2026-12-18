@@ -326,6 +326,23 @@ static void check_condensed_work_states_cover_every_section()
 	CHECK(fires(validate_ddop(*tooMany), "carries at most 256"));
 }
 
+static void check_sections_need_a_width()
+{
+	const char *rule = "is a section with no working width";
+	auto pool = make_clean_pool(4);
+	add_boom_with_sections(*pool, 3);
+	add_process_data_to(*pool, 100, 290, 0x02, 900);
+	CHECK(!fires(validate_ddop(*pool), rule));
+
+	// A width offered only as process data still tells a TC where to ask
+	CHECK(pool->add_device_element("No width", 10, 100, DeviceElementObject::Type::Section, 300));
+	CHECK(pool->add_device_element("Width as process data", 11, 100, DeviceElementObject::Type::Section, 301));
+	add_process_data_to(*pool, 301, 67, 0x00, 901);
+	auto findings = validate_ddop(*pool);
+	CHECK(1 == times_fired(findings, rule));
+	CHECK(fires(findings, "DET 300 (\"No width\") is a section with no working width"));
+}
+
 // Every warning rule fires at least once, so none of them is dead code
 static void check_every_warning_fires()
 {
@@ -375,6 +392,7 @@ int main(int argc, char **argv)
 	check_read_back_sees_a_dropped_field();
 	check_sections_need_a_way_to_be_switched();
 	check_condensed_work_states_cover_every_section();
+	check_sections_need_a_width();
 	check_every_warning_fires();
 
 	// Pool files given on the command line are checked too, for real vendor DDOPs that cannot be redistributed here

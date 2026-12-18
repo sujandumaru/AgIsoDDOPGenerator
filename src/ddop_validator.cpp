@@ -49,6 +49,9 @@ constexpr std::size_t MAX_DESIGNATOR_CHARACTERS = 32;
 constexpr std::uint16_t REQUEST_DEFAULT_PROCESS_DATA_DDI = 0xDFFF;
 constexpr std::uint8_t ALL_TRIGGER_METHODS = 0x1F;
 
+constexpr std::uint16_t ACTUAL_WORKING_WIDTH_DDI = 67;
+constexpr std::uint16_t DEFAULT_WORKING_WIDTH_DDI = 68;
+constexpr std::uint16_t MAXIMUM_WORKING_WIDTH_DDI = 70;
 constexpr std::uint16_t ACTUAL_WORK_STATE_DDI = 141;
 constexpr std::uint16_t FIRST_ACTUAL_CONDENSED_WORK_STATE_DDI = 161;
 constexpr std::uint16_t LAST_ACTUAL_CONDENSED_WORK_STATE_DDI = 176;
@@ -678,6 +681,43 @@ static void check_condensed_work_states(isobus::DeviceDescriptorObjectPool &pool
 	}
 }
 
+// AgOpenGPS's task controller adds up section widths for the implement's width, and uses them for the worked area
+// when the implement reports no Actual Working Width; the stack's geometry helper takes them from DDI 67, 70 or 68
+static void check_section_widths(isobus::DeviceDescriptorObjectPool &pool, std::vector<DDOPValidationFinding> &findings)
+{
+	for (const auto &section : section_elements(pool))
+	{
+		bool hasWidth = false;
+
+		for (std::uint16_t child = 0; child < section->get_number_child_objects(); child++)
+		{
+			auto childObject = pool.get_object_by_id(section->get_child_object_id(child));
+			auto property = std::dynamic_pointer_cast<DevicePropertyObject>(childObject);
+			auto processData = std::dynamic_pointer_cast<DeviceProcessDataObject>(childObject);
+			std::uint16_t ddi = 0;
+
+			if (nullptr != property)
+			{
+				ddi = property->get_ddi();
+			}
+			else if (nullptr != processData)
+			{
+				ddi = processData->get_ddi();
+			}
+
+			if ((ACTUAL_WORKING_WIDTH_DDI == ddi) || (DEFAULT_WORKING_WIDTH_DDI == ddi) || (MAXIMUM_WORKING_WIDTH_DDI == ddi))
+			{
+				hasWidth = true;
+			}
+		}
+
+		if (!hasWidth)
+		{
+			findings.push_back({ Severity::Warning, object_label(section) + " is a section with no working width (DDI 67, 68 or 70). AgOpenGPS's task controller adds up section widths to get the implement's width and the worked area, so it counts this section as 0 mm wide." });
+		}
+	}
+}
+
 static void check_stack_read_back(isobus::DeviceDescriptorObjectPool &pool, bool foundAnError, std::vector<DDOPValidationFinding> &findings)
 {
 	std::vector<std::uint8_t> binaryPool;
@@ -730,6 +770,7 @@ std::vector<DDOPValidationFinding> validate_ddop(isobus::DeviceDescriptorObjectP
 	check_unreferenced_objects(pool, findings);
 	check_section_control_method(pool, findings);
 	check_condensed_work_states(pool, findings);
+	check_section_widths(pool, findings);
 	check_stack_read_back(pool, foundAnError, findings);
 
 	std::stable_partition(findings.begin(), findings.end(), [](const DDOPValidationFinding &finding) {
