@@ -50,6 +50,23 @@ add_test(NAME c_export_example_v4
          COMMAND c_export_test "${PROJECT_SOURCE_DIR}/examples/EXAMPLE_V4.ddop"
                  4)
 
+# The firmware loader example keeps a header exported from EXAMPLE.ddop. Export
+# it again and check the kept one still matches.
+add_executable(exported_header_check exported_header_check.cpp
+                                     "${PROJECT_SOURCE_DIR}/src/c_export.cpp")
+set_property(TARGET exported_header_check PROPERTY CXX_STANDARD 17)
+set_property(TARGET exported_header_check PROPERTY CXX_STANDARD_REQUIRED true)
+target_include_directories(exported_header_check
+                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_link_libraries(exported_header_check PRIVATE isobus::Isobus
+                                                    isobus::Utility)
+
+add_test(
+  NAME firmware_loader_header_up_to_date
+  COMMAND
+    exported_header_check "${PROJECT_SOURCE_DIR}/examples/EXAMPLE.ddop" 3
+    "${PROJECT_SOURCE_DIR}/examples/firmware_loader/generated/example_ddop.h")
+
 # Export both example DDOPs at build time and compile the headers as strict C99
 # and as C++, the way firmware would include them
 enable_language(C)
