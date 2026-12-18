@@ -9,6 +9,32 @@ jobs:
     name: Build
     uses: ./.github/workflows/build.yml
 
+  macos_app_upload:
+    name: Release macOS App
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download macOS App
+        uses: actions/download-artifact@v7
+        with:
+          name: macos-app-executable
+      - name: Verify macOS App
+        run: |
+          mkdir verify
+          unzip -q AgIsoDDOPGenerator-macos-arm64.zip -d verify
+          test -x verify/AgIsoDDOPGenerator.app/Contents/MacOS/AgIsoDDOPGenerator
+          test -f verify/AgIsoDDOPGenerator.app/Contents/Info.plist
+          test -f verify/AgIsoDDOPGenerator.app/Contents/Resources/AgIsoDDOPGenerator.icns
+          test -d verify/AgIsoDDOPGenerator.app/Contents/_CodeSignature
+      - name: Attach macOS App To Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" AgIsoDDOPGenerator-macos-arm64.zip --clobber
+
   release_upload:
     name: Release Packages
     needs: build
