@@ -9,6 +9,7 @@
 #include "gui.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
+#include "ddop_diff.hpp"
 #include "ddop_file.hpp"
 #include "ddop_summary.hpp"
 #include "ddop_validator.hpp"
@@ -269,6 +270,11 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 				render_summary();
 			}
 
+			if (showCompare && (nullptr != comparePool))
+			{
+				render_compare();
+			}
+
 			if (showSectionLayout)
 			{
 				ImGui::SetNextWindowSize({ 720, 420 }, ImGuiCond_FirstUseEver);
@@ -460,6 +466,12 @@ bool DDOPGeneratorGUI::render_menu_bar()
 		{
 			ImGui::MenuItem("Summary", "List the device, object counts, sections and DDIs", &showSummary, currentPoolValid);
 			ImGui::MenuItem("Section Layout", "Draw the sections across the lateral (Y) axis", &showSectionLayout, currentPoolValid);
+			ImGui::Separator();
+			if (ImGui::MenuItem("Compare with File...", "List what differs between the open DDOP and another file", false, currentPoolValid && (nullptr == fileDialogHandoff)))
+			{
+				show_file_dialog(FileDialogAction::CompareDDOP, DETECT_TC_VERSION);
+			}
+			ImGui::MenuItem("Comparison", "Show the last comparison again", &showCompare, currentPoolValid && (nullptr != comparePool));
 			ImGui::EndMenu();
 		}
 
@@ -678,7 +690,7 @@ void DDOPGeneratorGUI::show_file_dialog(FileDialogAction action, std::uint8_t ve
 		}
 	}
 
-	if ((FileDialogAction::OpenDDOP == action) || (FileDialogAction::ImportTaskData == action))
+	if ((FileDialogAction::OpenDDOP == action) || (FileDialogAction::ImportTaskData == action) || (FileDialogAction::CompareDDOP == action))
 	{
 		SDL_ShowOpenFileDialog(on_file_dialog_closed, userdata, SDL_GL_GetCurrentWindow(), nullptr, 0, folder.c_str(), false);
 	}
@@ -879,7 +891,26 @@ void DDOPGeneratorGUI::render_open_file_menu()
 				}
 				else
 				{
-					forget_recent_file(selectedFileToRead);
+					// The recent files list is for files that were opened, not ones that were only compared against
+					if (FileDialogAction::OpenDDOP == fileDialogAction)
+					{
+						forget_recent_file(selectedFileToRead);
+					}
+					ImGui::OpenPopup("Error Loading DDOP");
+				}
+			}
+			else if (FileDialogAction::CompareDDOP == fileDialogAction)
+			{
+				OpenedDDOP opened = open_ddop(loadedIopData, fileDialogVersion);
+
+				if (nullptr != opened.pool)
+				{
+					comparePool = std::move(opened.pool);
+					compareFileName = selectedFileToRead;
+					showCompare = true;
+				}
+				else
+				{
 					ImGui::OpenPopup("Error Loading DDOP");
 				}
 			}
@@ -2466,6 +2497,197 @@ void DDOPGeneratorGUI::render_summary()
 				ImGui::Text("%zu", use.objectCount);
 			}
 			ImGui::EndTable();
+		}
+	}
+	ImGui::End();
+}
+
+/// @brief Picks the colour a kind of change is listed in: green for added, red for removed, yellow for changed
+static ImVec4 get_change_kind_color(DDOPObjectChange::Kind kind)
+{
+	switch (kind)
+	{
+		case DDOPObjectChange::Kind::Added:
+			return ImVec4(0.4f, 0.9f, 0.4f, 1.0f);
+
+		case DDOPObjectChange::Kind::Removed:
+			return ImVec4(1.0f, 0.45f, 0.45f, 1.0f);
+
+		case DDOPObjectChange::Kind::Changed:
+		default:
+			return ImVec4(1.0f, 0.85f, 0.35f, 1.0f);
+	}
+}
+
+/// @brief Writes a field value for the Compare window, marking an empty one so it is not mistaken for a gap
+static const char *get_compare_value_text(const std::string &value)
+{
+	return value.empty() ? "(empty)" : value.c_str();
+}
+
+void DDOPGeneratorGUI::render_compare()
+{
+	const float scale = ImGui::GetStyle().FontScaleDpi;
+
+	ImGui::SetNextWindowSize({ 820 * scale, 580 * scale }, ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowPos({ 140 * scale, 120 * scale }, ImGuiCond_FirstUseEver);
+
+	if (ImGui::Begin("Compare", &showCompare))
+	{
+		const std::string openName = (lastFileName.empty() ? std::string("Untitled") : lastFileName.substr(lastFileName.find_last_of("/\\") + 1)) + " (open, TC version " + std::to_string(currentObjectPool->get_task_controller_compatibility_level()) + ")";
+		const std::string otherName = compareFileName.substr(compareFileName.find_last_of("/\\") + 1) + " (TC version " + std::to_string(comparePool->get_task_controller_compatibility_level()) + ")";
+		const std::string &beforeName = compareOpenPoolFirst ? openName : otherName;
+		const std::string &afterName = compareOpenPoolFirst ? otherName : openName;
+
+		// Worked out every frame, so it follows edits to the open pool; a pool is small enough for that
+		const DDOPDiff diff = compareOpenPoolFirst ? diff_ddops(*currentObjectPool, *comparePool) : diff_ddops(*comparePool, *currentObjectPool);
+		const ImGuiTableFlags tableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV;
+
+		ImGui::Text("Before: %s", beforeName.c_str());
+		if (ImGui::IsItemHovered() && !compareOpenPoolFirst)
+		{
+			ImGui::SetTooltip("%s", compareFileName.c_str());
+		}
+		ImGui::Text("After: %s", afterName.c_str());
+		if (ImGui::IsItemHovered() && compareOpenPoolFirst)
+		{
+			ImGui::SetTooltip("%s", compareFileName.c_str());
+		}
+
+		if (ImGui::Button("Swap"))
+		{
+			compareOpenPoolFirst = !compareOpenPoolFirst;
+		}
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("Swap which DDOP is listed as before and which as after");
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Copy as text"))
+		{
+			SDL_SetClipboardText(diff_to_text(diff, beforeName, afterName).c_str());
+		}
+		if (ImGui::IsItemHovered())
+		{
+			ImGui::SetTooltip("Copy this comparison as plain text, to paste into a bug report or a message");
+		}
+		ImGui::SameLine();
+		ImGui::BeginDisabled(nullptr != fileDialogHandoff);
+		if (ImGui::Button("Another File..."))
+		{
+			show_file_dialog(FileDialogAction::CompareDDOP, DETECT_TC_VERSION);
+		}
+		ImGui::EndDisabled();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+		{
+			ImGui::SetTooltip("Compare the open DDOP with a different file");
+		}
+
+		if (diff.is_same())
+		{
+			ImGui::Separator();
+			ImGui::TextWrapped("The two DDOPs hold the same objects at the same TC version (%zu objects).", diff.unchangedCount);
+		}
+		else
+		{
+			ImGui::Separator();
+			ImGui::Text("Objects added: %zu, removed: %zu, changed: %zu, unchanged: %zu", diff.addedCount, diff.removedCount, diff.changedCount, diff.unchangedCount);
+
+			if (diff.may_be_renumbered())
+			{
+				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 0.0f, 1.0f));
+				ImGui::TextWrapped("%zu removed objects have an added object of the same kind and designator, so the pool may have been renumbered. Objects are matched by object ID only, so they are listed as removed and added rather than matched by guess.", diff.lookalikeCount);
+				ImGui::PopStyleColor();
+			}
+
+			if (!diff.poolChanges.empty())
+			{
+				ImGui::SeparatorText("Pool");
+				if (ImGui::BeginTable("ComparePool", 3, tableFlags))
+				{
+					ImGui::TableSetupColumn("Field", ImGuiTableColumnFlags_WidthFixed);
+					ImGui::TableSetupColumn("Before", ImGuiTableColumnFlags_WidthStretch);
+					ImGui::TableSetupColumn("After", ImGuiTableColumnFlags_WidthStretch);
+					ImGui::TableHeadersRow();
+
+					for (const auto &field : diff.poolChanges)
+					{
+						ImGui::TableNextRow();
+						ImGui::TableNextColumn();
+						ImGui::TextUnformatted(field.field.c_str());
+						ImGui::TableNextColumn();
+						ImGui::TextWrapped("%s", get_compare_value_text(field.before));
+						ImGui::TableNextColumn();
+						ImGui::TextWrapped("%s", get_compare_value_text(field.after));
+					}
+					ImGui::EndTable();
+				}
+			}
+
+			ImGui::SeparatorText(("Objects (" + std::to_string(diff.objects.size()) + ")").c_str());
+			if (ImGui::BeginTable("CompareObjects", 5, tableFlags | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersOuter, ImVec2(0.0f, std::max(ImGui::GetContentRegionAvail().y, 200.0f * scale))))
+			{
+				ImGui::TableSetupScrollFreeze(0, 1);
+				ImGui::TableSetupColumn("Change", ImGuiTableColumnFlags_WidthFixed);
+				ImGui::TableSetupColumn("Object", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+				ImGui::TableSetupColumn("Field", ImGuiTableColumnFlags_WidthFixed);
+				ImGui::TableSetupColumn("Before", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+				ImGui::TableSetupColumn("After", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+				ImGui::TableHeadersRow();
+
+				for (std::size_t i = 0; i < diff.objects.size(); i++)
+				{
+					const DDOPObjectChange &change = diff.objects[i];
+					const std::string objectLabel = change.tableID + " " + std::to_string(change.objectID) + " " + change.designator;
+					const std::size_t rows = std::max<std::size_t>(1, change.fields.size());
+
+					ImGui::PushID(static_cast<int>(i));
+					for (std::size_t row = 0; row < rows; row++)
+					{
+						ImGui::TableNextRow();
+						ImGui::TableNextColumn();
+						if (0 == row)
+						{
+							ImGui::TextColored(get_change_kind_color(change.kind), "%s", get_change_kind_name(change.kind));
+						}
+						ImGui::TableNextColumn();
+						if (0 == row)
+						{
+							const auto openObject = currentObjectPool->get_object_by_id(change.objectID);
+
+							// Only an object the open pool has can be selected in the tree
+							if (nullptr != openObject)
+							{
+								if (ImGui::Selectable(objectLabel.c_str(), selectedObjectID == change.objectID))
+								{
+									selectedObjectID = change.objectID;
+									on_selected_object_changed(openObject);
+								}
+								if (ImGui::IsItemHovered())
+								{
+									ImGui::SetTooltip("Select this object in the open DDOP");
+								}
+							}
+							else
+							{
+								ImGui::TextUnformatted(objectLabel.c_str());
+							}
+						}
+						if (row < change.fields.size())
+						{
+							const DDOPFieldChange &field = change.fields[row];
+							ImGui::TableNextColumn();
+							ImGui::TextUnformatted(field.field.c_str());
+							ImGui::TableNextColumn();
+							ImGui::TextWrapped("%s", get_compare_value_text(field.before));
+							ImGui::TableNextColumn();
+							ImGui::TextWrapped("%s", get_compare_value_text(field.after));
+						}
+					}
+					ImGui::PopID();
+				}
+				ImGui::EndTable();
+			}
 		}
 	}
 	ImGui::End();

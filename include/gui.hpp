@@ -40,7 +40,8 @@ private:
 		OpenDDOP,
 		ImportTaskData,
 		SaveDDOP,
-		ExportTaskData
+		ExportTaskData,
+		CompareDDOP
 	};
 
 	bool render_menu_bar();
@@ -84,6 +85,7 @@ private:
 	static std::string get_object_display_name(std::shared_ptr<isobus::task_controller_object::Object> object);
 	std::string get_window_title() const;
 	void render_summary();
+	void render_compare();
 	const std::array<std::uint8_t, 7> generate_localization_label();
 	std::uint16_t get_first_unused_id() const;
 
@@ -101,6 +103,8 @@ private:
 	isobus::LanguageCommandInterface::UnitSystem genericUnitSystem = isobus::LanguageCommandInterface::UnitSystem::Metric;
 
 	std::unique_ptr<isobus::DeviceDescriptorObjectPool> currentObjectPool;
+	std::unique_ptr<isobus::DeviceDescriptorObjectPool> comparePool; ///< The other DDOP the Compare window holds the open one against, read only
+	std::string compareFileName; ///< The file comparePool was read from
 	std::shared_ptr<FileDialogHandoff> fileDialogHandoff; // Set while a dialog is open
 	std::vector<std::uint8_t> loadedIopData;
 	char designatorBuffer[129] = { 0 };
@@ -138,6 +142,8 @@ private:
 	bool saveModal = false;
 	bool showSectionLayout = false;
 	bool showSummary = false;
+	bool showCompare = false;
+	bool compareOpenPoolFirst = false; ///< When true, the Compare window lists the open pool as "before" and the other file as "after"
 	bool readOnly = false; ///< When true, the selected object's settings and the Create Object menu are disabled, and Save cannot overwrite the file
 	bool currentPoolValid = false;
 };
