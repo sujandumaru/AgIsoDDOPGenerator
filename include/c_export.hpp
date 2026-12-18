@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 /// @brief Turns text into part of an upper case C identifier
 /// @details ASCII letters and digits are kept and upper cased. Every run of anything else, including
@@ -36,5 +37,20 @@ std::string c_export_prefix_from_path(const std::string &path);
 /// @param[in] pool The object pool to name the objects of
 /// @returns The name of each object, keyed by object ID
 std::map<std::uint16_t, std::string> make_c_object_names(isobus::DeviceDescriptorObjectPool &pool);
+
+/// @brief The CRC-32 of some bytes, as zlib and Ethernet compute it
+/// @param[in] data The bytes to checksum
+/// @returns The checksum
+std::uint32_t crc32_of(const std::vector<std::uint8_t> &data);
+
+/// @brief Writes a DDOP as a C99 header that C and C++ firmware can include
+/// @details The header holds the binary pool, byte for byte what File > Save writes at the pool's
+/// TC version, with its size, CRC-32 and TC version. It also holds the device object's labels and a
+/// constant for every object ID, device element number and DDI, named by make_c_object_names().
+/// @param[in,out] pool The object pool to export. It is serialized, but never modified.
+/// @param[in] prefix The prefix of every name in the header, such as one from c_export_prefix_from_path()
+/// @param[out] header The text of the header
+/// @returns true if the pool serialized and the header was written, false if the pool has an error
+bool generate_c_header(isobus::DeviceDescriptorObjectPool &pool, const std::string &prefix, std::string &header);
 
 #endif // C_EXPORT_HPP

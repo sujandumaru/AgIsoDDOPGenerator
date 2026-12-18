@@ -42,3 +42,10 @@ target_include_directories(c_export_test
 target_link_libraries(c_export_test PRIVATE isobus::Isobus isobus::Utility)
 
 add_test(NAME c_export COMMAND c_export_test)
+
+add_test(NAME c_export_example_v3
+         COMMAND c_export_test "${PROJECT_SOURCE_DIR}/examples/EXAMPLE.ddop" 3)
+
+add_test(NAME c_export_example_v4
+         COMMAND c_export_test "${PROJECT_SOURCE_DIR}/examples/EXAMPLE_V4.ddop"
+                 4)
