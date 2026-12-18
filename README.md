@@ -84,13 +84,31 @@ its `DVC` header instead, because
 [AgIsoVirtualTerminal](https://github.com/Open-Agriculture/AgIsoVirtualTerminal) pools use that
 extension too. Pools starting with another object are not recognized.
 
-Windows and macOS have no installer or app bundle yet, so pass the file on the command line.
+Windows has no installer yet, so pass the file on the command line.
 
-The macOS binary is unsigned, so Gatekeeper quarantines it on download. Clear the quarantine flag:
+On macOS, download `AgIsoDDOPGenerator-macos-arm64.zip`, unzip it and drag `AgIsoDDOPGenerator.app`
+to Applications. It needs an Apple Silicon Mac with macOS 11 or newer. Finder shows `.ddop` files
+with the app's icon and opens them in it on a double-click.
+
+The app is not signed with an Apple Developer ID, so macOS blocks it the first time it opens. Close
+the warning, open System Settings > Privacy & Security, and click Open Anyway next to the app's
+name. On macOS 14 and older, Control-clicking the app and choosing Open does the same. Or clear the
+quarantine flag in Terminal:
+
+```
+xattr -dr com.apple.quarantine /Applications/AgIsoDDOPGenerator.app
+```
+
+`macos-executable.tar.gz` still holds the bare binary for the command line. It needs its
+quarantine flag cleared too:
 
 ```
 xattr -dr com.apple.quarantine AgIsoDDOPGenerator
 ```
+
+Building on macOS makes `build/AgIsoDDOPGenerator.app`. Start it with `open
+build/AgIsoDDOPGenerator.app`, or run `build/AgIsoDDOPGenerator.app/Contents/MacOS/AgIsoDDOPGenerator`
+with a file to open.
 
 ### Compilation
 
