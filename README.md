@@ -13,6 +13,7 @@ When used in combination with AgIsoStack (or any other TC client), it provides a
 ### Features
 
 * Supports dynamically editing any DDOP or creating one from scratch
+* Starts a sprayer, seeder, spreader or rate controller DDOP from a template, sized to your sections and products
 * Compatible with both TC version 3 and 4, and detects which one a file uses when opening it
 * Opens a DDOP passed on the command line, so it can be registered as your `.ddop` handler
 * Basic object pool error checking to help you find errors before loading onto a TC
@@ -30,6 +31,21 @@ When used in combination with AgIsoStack (or any other TC client), it provides a
 The left pane is the object tree, and whatever you select in it is edited in the right pane. **Create Object** adds a device element, process data, property or value presentation, and a device element gains children by referencing objects that already exist.
 
 **Edit → Check for Errors** serializes the pool and reports what a task controller would reject, including device elements that share an element number. **File → Save** writes the binary DDOP, and **File → Export as ISOXML** writes the same pool as a TASKDATA.XML.
+
+### Templates
+
+**File → New from template...** builds a whole DDOP from a few answers: the kind of implement, its name and ISO NAME, the TC version, the number of sections and their width, how many products it applies, and how it connects to the tractor. **Create** stays greyed out, with the reason shown, until the answers make a valid pool.
+
+| Template | Sections | Products | Rate |
+| --- | --- | --- | --- |
+| Sprayer | Boom of spray sections | Tanks | Volume per area (DDI 1 and 2), shown in L/ha |
+| Seeder | Planter rows | A seed hopper, then fertilizer hoppers | Count per area (DDI 11 and 12) for seed, mass per area (DDI 6 and 7) for fertilizer |
+| Spreader | Spread sections | Hoppers | Mass per area (DDI 6 and 7), shown in kg/ha |
+| Rate controller | Any | One, liquid, granular or seed | As for that product, with no tank level |
+
+Every template follows the layout of AgIsoStack++'s section control example: a device element with work state and total time, a connector, and one boom (a Function element) with working width, section control state, total area and the condensed work states for up to 256 sections. Each section carries its width and its lateral offset, so the sections sit side by side, centred on the boom, and **View → Section Layout** draws them straight away. Each product is a bin under the boom with its setpoint and actual rate, prescription control state, element type instance and cultural practice, plus its maximum and actual content for a tank or hopper.
+
+Templates are starting points. Offsets other than the section spacing are 0, and the software version, serial number and ISO NAME need your implement's values, so check the pool against the real machine before you load it onto a task controller.
 
 ### TC version 3 or 4
 
