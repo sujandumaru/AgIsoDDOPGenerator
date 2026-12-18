@@ -43,3 +43,16 @@ target_link_libraries(ddop_file_test PRIVATE isobus::Isobus isobus::Utility)
 
 add_test(NAME ddop_file_version_detection
          COMMAND ddop_file_test "${PROJECT_SOURCE_DIR}/examples")
+
+add_executable(
+  ddop_summary_test
+  ddop_summary_test.cpp "${PROJECT_SOURCE_DIR}/src/ddop_summary.cpp"
+  "${PROJECT_SOURCE_DIR}/src/ddop_file.cpp")
+set_property(TARGET ddop_summary_test PROPERTY CXX_STANDARD 17)
+set_property(TARGET ddop_summary_test PROPERTY CXX_STANDARD_REQUIRED true)
+target_include_directories(ddop_summary_test
+                           PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_link_libraries(ddop_summary_test PRIVATE isobus::Isobus isobus::Utility)
+
+add_test(NAME ddop_summary COMMAND ddop_summary_test
+                                   "${PROJECT_SOURCE_DIR}/examples")
