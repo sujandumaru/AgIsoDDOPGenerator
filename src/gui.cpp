@@ -31,6 +31,16 @@
 #include <filesystem>
 #include <sstream>
 
+namespace
+{
+	// ImGui swaps Ctrl for Cmd on macOS, so the hints in the menus name the key that works there
+#ifdef __APPLE__
+	const std::string SHORTCUT_KEY = "Cmd+";
+#else
+	const std::string SHORTCUT_KEY = "Ctrl+";
+#endif
+} // namespace
+
 /// @brief Checks if an object is a type that a device element is allowed to reference as a child
 /// @param[in] object The object to check, which may be null
 /// @returns true if the object is a device process data or device property object
@@ -339,6 +349,24 @@ bool DDOPGeneratorGUI::render_menu_bar()
 	// and don't change the pool behind an open popup.
 	const bool editShortcutsAllowed = (false == ImGui::GetIO().WantTextInput) &&
 	  (false == ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+	const bool fileShortcutsAllowed = (nullptr == fileDialogHandoff) && (!saveModal) &&
+	  (false == ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+	if (fileShortcutsAllowed)
+	{
+		if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N, ImGuiInputFlags_RouteGlobal))
+		{
+			request_action(PendingAction::New);
+		}
+		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, ImGuiInputFlags_RouteGlobal))
+		{
+			request_action(PendingAction::ShowFileDialog, FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
+		}
+		else if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal) && currentPoolValid && (!readOnly))
+		{
+			save_current_ddop();
+		}
+	}
+
 	if (editShortcutsAllowed)
 	{
 		if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal) && can_undo())
@@ -361,11 +389,11 @@ bool DDOPGeneratorGUI::render_menu_bar()
 			{
 				request_action(PendingAction::Quit);
 			}
-			if (ImGui::MenuItem("New", "Create a new DDOP", false, nullptr == fileDialogHandoff))
+			if (ImGui::MenuItem("New", ("Create a new DDOP (" + SHORTCUT_KEY + "N)").c_str(), false, nullptr == fileDialogHandoff))
 			{
 				request_action(PendingAction::New);
 			}
-			if (ImGui::MenuItem("Open", "Load a DDOP from a file and detect its TC version", false, nullptr == fileDialogHandoff))
+			if (ImGui::MenuItem("Open", ("Load a DDOP from a file and detect its TC version (" + SHORTCUT_KEY + "O)").c_str(), false, nullptr == fileDialogHandoff))
 			{
 				request_action(PendingAction::ShowFileDialog, FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
 			}
@@ -433,16 +461,9 @@ bool DDOPGeneratorGUI::render_menu_bar()
 			{
 				ImGui::BeginDisabled();
 			}
-			if (ImGui::MenuItem("Save", readOnly ? "Turn off Edit > Read Only to overwrite the file" : "Overwrite current DDOP file", false, !readOnly))
+			if (ImGui::MenuItem("Save", readOnly ? "Turn off Edit > Read Only to overwrite the file" : ("Overwrite current DDOP file (" + SHORTCUT_KEY + "S)").c_str(), false, !readOnly))
 			{
-				if (lastFileName.empty())
-				{
-					show_file_dialog(FileDialogAction::SaveDDOP, currentObjectPool->get_task_controller_compatibility_level());
-				}
-				else if (nullptr == fileDialogHandoff)
-				{
-					saveModal = true;
-				}
+				save_current_ddop();
 			}
 			if (ImGui::BeginMenu("Save as"))
 			{
@@ -480,11 +501,11 @@ bool DDOPGeneratorGUI::render_menu_bar()
 
 		if (true == ImGui::BeginMenu("Edit"))
 		{
-			if (true == ImGui::MenuItem("Undo", "Undo the last change (Ctrl+Z)", false, can_undo()))
+			if (true == ImGui::MenuItem("Undo", ("Undo the last change (" + SHORTCUT_KEY + "Z)").c_str(), false, can_undo()))
 			{
 				undo_pool_edit();
 			}
-			if (true == ImGui::MenuItem("Redo", "Redo the last undone change (Ctrl+Y)", false, can_redo()))
+			if (true == ImGui::MenuItem("Redo", ("Redo the last undone change (" + SHORTCUT_KEY + "Y)").c_str(), false, can_redo()))
 			{
 				redo_pool_edit();
 			}
@@ -3003,5 +3024,17 @@ void DDOPGeneratorGUI::render_unsaved_changes_prompt()
 	{
 		pendingAction = PendingAction::None;
 		pendingPath.clear();
+	}
+}
+
+void DDOPGeneratorGUI::save_current_ddop()
+{
+	if (lastFileName.empty())
+	{
+		show_file_dialog(FileDialogAction::SaveDDOP, currentObjectPool->get_task_controller_compatibility_level());
+	}
+	else if (nullptr == fileDialogHandoff)
+	{
+		saveModal = true;
 	}
 }

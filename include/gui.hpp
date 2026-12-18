@@ -58,6 +58,7 @@ private:
 	bool render_menu_bar();
 	void request_action(PendingAction action, FileDialogAction dialogAction = FileDialogAction::OpenDDOP, std::uint8_t version = 0, const std::string &path = "");
 	void run_pending_action();
+	void save_current_ddop();
 	void render_unsaved_changes_prompt();
 	void render_validation_results();
 	void render_open_file_menu();
