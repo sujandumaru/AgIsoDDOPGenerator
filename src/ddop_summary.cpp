@@ -20,7 +20,7 @@
 using isobus::task_controller_object::DeviceElementObject;
 using isobus::task_controller_object::ObjectTypes;
 
-/// @brief Writes bytes as hex, followed by the text they spell when every byte is printable ASCII
+/// @brief format_label_bytes() for any container of bytes, such as the fixed size localization label
 /// @param[in] bytes The bytes to write
 /// @returns The bytes as text, or an empty string when there are none
 template<typename Container>
@@ -46,10 +46,12 @@ static std::string format_bytes(const Container &bytes)
 	return retVal;
 }
 
-/// @brief Names a DDI from the data dictionary
-/// @param[in] ddi The DDI number
-/// @returns Its name, or a note that it is proprietary or not in the dictionary
-static std::string get_ddi_name(std::uint16_t ddi)
+std::string format_label_bytes(const std::vector<std::uint8_t> &bytes)
+{
+	return format_bytes(bytes);
+}
+
+std::string get_ddi_name(std::uint16_t ddi)
 {
 	const auto &entry = isobus::DataDictionary::get_entry(ddi);
 

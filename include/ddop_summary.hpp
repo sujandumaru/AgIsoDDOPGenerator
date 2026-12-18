@@ -66,6 +66,16 @@ DDOPSummary summarize_ddop(isobus::DeviceDescriptorObjectPool &pool);
 /// @returns The text
 std::string summary_to_text(const DDOPSummary &summary);
 
+/// @brief Writes bytes as hex, followed by the text they spell when every byte is printable ASCII
+/// @param[in] bytes The bytes to write, such as a structure or localization label
+/// @returns The bytes as text, or an empty string when there are none
+std::string format_label_bytes(const std::vector<std::uint8_t> &bytes);
+
+/// @brief Names a DDI from the data dictionary
+/// @param[in] ddi The DDI number
+/// @returns Its name, or a note that it is proprietary or not in the dictionary
+std::string get_ddi_name(std::uint16_t ddi);
+
 /// @brief Names a device element type as ISO 11783-10 does
 /// @param[in] type The device element type, as its number
 /// @returns The name, or "Unknown" for a number the standard does not define
