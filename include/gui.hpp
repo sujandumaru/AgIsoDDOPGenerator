@@ -76,6 +76,7 @@ private:
 	static std::string get_element_type_string(isobus::task_controller_object::DeviceElementObject::Type type);
 	static std::string get_object_type_string(isobus::task_controller_object::ObjectTypes type);
 	static std::string get_object_display_name(std::shared_ptr<isobus::task_controller_object::Object> object);
+	std::string get_window_title() const;
 	const std::array<std::uint8_t, 7> generate_localization_label();
 	std::uint16_t get_first_unused_id() const;
 
@@ -104,6 +105,7 @@ private:
 	char languageCodeBuffer[3] = { 0 };
 	std::vector<DDOPValidationFinding> validationFindings;
 	std::string lastFileName;
+	std::string windowTitle;
 	std::string errorFileName;
 	std::string pendingTaskData;
 	std::string taskDataFileName;

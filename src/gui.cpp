@@ -9,6 +9,7 @@
 #include "gui.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
+#include "ddop_file.hpp"
 #include "ddop_validator.hpp"
 #include "icon.hpp"
 #include "imgui.h"
@@ -149,7 +150,7 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 		std::error_code pathError;
 
 		fileDialogAction = FileDialogAction::OpenDDOP;
-		fileDialogVersion = 4; // render_open_file_menu falls back to 3
+		fileDialogVersion = DETECT_TC_VERSION;
 		fileDialogHandoff = std::make_shared<FileDialogHandoff>();
 		// Absolute, because Save as passes it on to the file dialog
 		fileDialogHandoff->path = std::filesystem::absolute(std::filesystem::u8path(fileToOpen), pathError).u8string();
@@ -279,6 +280,13 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
 		SDL_GL_SwapWindow(lpWindow);
+
+		const std::string newWindowTitle = get_window_title();
+		if (newWindowTitle != windowTitle)
+		{
+			windowTitle = newWindowTitle;
+			SDL_SetWindowTitle(lpWindow, windowTitle.c_str());
+		}
 	}
 
 	// Cleanup
@@ -323,13 +331,17 @@ bool DDOPGeneratorGUI::render_menu_bar()
 				                              std::vector<std::uint8_t>(),
 				                              0);
 			}
-			if (ImGui::BeginMenu("Open", nullptr == fileDialogHandoff))
+			if (ImGui::MenuItem("Open", "Load a DDOP from a file and detect its TC version", false, nullptr == fileDialogHandoff))
 			{
-				if (ImGui::MenuItem("Version 3", "Load a version 3 DDOP from a file"))
+				show_file_dialog(FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
+			}
+			if (ImGui::BeginMenu("Open as", nullptr == fileDialogHandoff))
+			{
+				if (ImGui::MenuItem("Version 3", "Load a DDOP as version 3, if detection picked the wrong one"))
 				{
 					show_file_dialog(FileDialogAction::OpenDDOP, 3);
 				}
-				if (ImGui::MenuItem("Version 4", "Load a version 4 DDOP from a file"))
+				if (ImGui::MenuItem("Version 4", "Load a DDOP as version 4, if detection picked the wrong one"))
 				{
 					show_file_dialog(FileDialogAction::OpenDDOP, 4);
 				}
@@ -763,24 +775,16 @@ void DDOPGeneratorGUI::render_open_file_menu()
 			}
 			else
 			{
-				bool opened = false;
+				OpenedDDOP opened = open_ddop(loadedIopData, fileDialogVersion);
 
-				for (const std::uint8_t version : { fileDialogVersion, static_cast<std::uint8_t>((3 == fileDialogVersion) ? 4 : 3) })
+				if (nullptr != opened.pool)
 				{
-					auto openedPool = std::make_unique<isobus::DeviceDescriptorObjectPool>(version);
-
-					if (true == openedPool->deserialize_binary_object_pool(loadedIopData, isobus::NAME(0)))
-					{
-						currentObjectPool = std::move(openedPool);
-						selectedObjectID = 0xFFFF;
-						currentPoolValid = true;
-						lastFileName = selectedFileToRead;
-						opened = true;
-						break;
-					}
+					currentObjectPool = std::move(opened.pool);
+					selectedObjectID = 0xFFFF;
+					currentPoolValid = true;
+					lastFileName = selectedFileToRead;
 				}
-
-				if (!opened)
+				else
 				{
 					ImGui::OpenPopup("Error Loading DDOP");
 				}
@@ -2211,6 +2215,19 @@ std::string DDOPGeneratorGUI::get_object_display_name(std::shared_ptr<isobus::ta
 	}
 
 	return displayName;
+}
+
+std::string DDOPGeneratorGUI::get_window_title() const
+{
+	std::string retVal = "AgIsoStack DDOP Generator";
+
+	if ((nullptr != currentObjectPool) && currentPoolValid)
+	{
+		const std::string fileName = lastFileName.empty() ? "Untitled" : lastFileName.substr(lastFileName.find_last_of("/\\") + 1);
+
+		retVal = fileName + " (TC version " + std::to_string(currentObjectPool->get_task_controller_compatibility_level()) + ") - " + retVal;
+	}
+	return retVal;
 }
 
 void DDOPGeneratorGUI::render_save()
