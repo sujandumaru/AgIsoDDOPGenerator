@@ -13,7 +13,9 @@ When used in combination with AgIsoStack (or any other TC client), it provides a
 ### Features
 
 * Supports dynamically editing any DDOP or creating one from scratch
-* Compatible with both TC version 3 and 4, and detects which one a file uses when opening it
+* Compatible with both TC version 3 and 4, and detects which one a file uses when opening it, showing it in the title bar
+* Opens a DDOP dropped onto the window, and keeps a list of recent files
+* A Summary window that lists what a DDOP holds, and a read-only mode for looking without changing anything
 * Opens a DDOP passed on the command line, so it can be registered as your `.ddop` handler
 * Basic object pool error checking to help you find errors before loading onto a TC
 * Saves DDOPs as `.ddop` by default and still opens `.iop` DDOPs from 1.2.0 and earlier (the extension is a convention; ISO 11783 only defines the binary layout)
@@ -23,7 +25,7 @@ When used in combination with AgIsoStack (or any other TC client), it provides a
 
 ### Using it
 
-**File → New** starts an empty DDOP and asks for your device information; **File → Open** loads an existing one. `EXAMPLE.ddop`, `EXAMPLE_V4.ddop` and `TASKDATA.XML` in [examples/](examples/) are there to open and poke at; the XML goes in through **File → Import ISOXML**.
+**File → New** starts an empty DDOP and asks for your device information; **File → Open** loads an existing one, and so does dropping a `.ddop` file onto the window. **File → Open Recent** lists the last ten files you opened or saved. `EXAMPLE.ddop`, `EXAMPLE_V4.ddop` and `TASKDATA.XML` in [examples/](examples/) are there to open and poke at; the XML goes in through **File → Import ISOXML**.
 
 **File → Import ISOXML** reads the device description in an ISOXML TASKDATA.XML, and asks you to pick a device if the file holds several. **File → Save** then asks for a new file name, as it writes a binary DDOP.
 
@@ -31,9 +33,17 @@ The left pane is the object tree, and whatever you select in it is edited in the
 
 **Edit → Check for Errors** serializes the pool and reports what a task controller would reject, including device elements that share an element number. **File → Save** writes the binary DDOP, and **File → Export as ISOXML** writes the same pool as a TASKDATA.XML.
 
+### Looking inside a DDOP
+
+The editor is also a quick way to see what a DDOP holds, including one that a task controller received from an implement. Open it, or drop it onto the window, and turn on **Edit → Read Only** so nothing changes by accident; the title bar shows the file name, the TC version it was read as and `[read-only]`.
+
+**View → Summary** lists the device information and labels, how many objects of each kind the pool has, its booms, sub-booms and sections with their total width, and every DDI it uses with its name from the data dictionary. **Copy as text** puts the same list on the clipboard, ready to paste into an issue or a forum post.
+
+[AOG-TC](https://github.com/AgOpenGPS-Official/AOG-TaskController) keeps every DDOP a client uploads, byte for byte, as `<client NAME>/received/<hash>.ddop` in its folder, where the client NAME is written as a decimal number. Drop one of those files onto the window to see what the implement sent.
+
 ### TC version 3 or 4
 
-A DDOP file does not record which task controller version it was built for. **File → Open** asks which version to read it as, and **Save As** asks which version to write.
+A DDOP file does not record which task controller version it was built for. **File → Open** reads it at whichever version gives back exactly the same bytes, trying version 4 before version 3, and shows the result in the title bar. If that guess is wrong, **File → Open as** reads it at the version you pick. **Save As** asks which version to write.
 
 Both versions encode every object the same way, except the device object:
 
@@ -42,7 +52,7 @@ Both versions encode every object the same way, except the device object:
 | Device object | ends after the localization label | adds an extended structure label (up to 32 bytes) |
 | Designators | up to 32 bytes | up to 128 bytes |
 
-ISO 11783-10 caps a designator at 32 characters in either version, and this editor enforces neither limit. Saving at version 3 does not shorten a designator you typed while editing at version 4, so keep them short yourself. If a file will not open at the version you picked, open it again at the other one.
+ISO 11783-10 caps a designator at 32 characters in either version, and this editor enforces neither limit. Saving at version 3 does not shorten a designator you typed while editing at version 4, so keep them short yourself. If a file will not open at the version you picked with **Open as**, the editor tries the other one.
 
 Save at version 3 unless every TC you target is version 4. AgIsoStack lowers the version to match the server only when your client hands it the deserialized pool object; a client that uploads the saved bytes sends them unchanged, and a version 3 TC does not expect the extra device object bytes.
 
