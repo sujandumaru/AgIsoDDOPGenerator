@@ -37,7 +37,7 @@ endif()
 # The firmware: the sprayer and the code that hands the exported pool to the TC
 # client. The header in generated/ is File > Export as C/C++ of
 # examples/EXAMPLE.ddop.
-add_library(sprayer_firmware STATIC sprayer.cpp)
+add_library(sprayer_firmware STATIC sprayer.cpp firmware_loader.cpp)
 target_compile_features(sprayer_firmware PUBLIC cxx_std_11)
 set_target_properties(sprayer_firmware PROPERTIES CXX_EXTENSIONS OFF)
 target_include_directories(
