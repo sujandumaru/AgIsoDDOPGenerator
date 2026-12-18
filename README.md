@@ -50,6 +50,11 @@ Save at version 3 unless every TC you target is version 4. AgIsoStack lowers the
 
 Prebuilt binaries for Windows, Linux and macOS 11+ (Apple Silicon) are attached to every [release](https://github.com/Open-Agriculture/AgIsoDDOPGenerator/releases).
 
+On Windows, `windows-installer.exe` installs the editor with a Start menu entry and an uninstaller,
+and makes double-clicking a `.ddop` file open it. `windows-executable.zip` holds the same program
+to run without installing. The installer is unsigned, so SmartScreen warns about it: choose
+**More info**, then **Run anyway**.
+
 The Linux binary has SDL3 built in and links OpenGL dynamically:
 
 ```
@@ -84,7 +89,7 @@ its `DVC` header instead, because
 [AgIsoVirtualTerminal](https://github.com/Open-Agriculture/AgIsoVirtualTerminal) pools use that
 extension too. Pools starting with another object are not recognized.
 
-Windows and macOS have no installer or app bundle yet, so pass the file on the command line.
+macOS has no app bundle yet, so pass the file on the command line there.
 
 The macOS binary is unsigned, so Gatekeeper quarantines it on download. Clear the quarantine flag:
 
@@ -117,6 +122,9 @@ cmake --build build
 ```
 
 Then run `./build/AgIsoDDOPGenerator`.
+
+On Windows, `cpack -C Release` in the build directory then builds the installer. It needs
+[NSIS](https://nsis.sourceforge.io).
 
 ### Community
 
