@@ -48,6 +48,11 @@ private:
 	void render_open_file_menu();
 	void show_file_dialog(FileDialogAction action, std::uint8_t version);
 	void open_dropped_file(const std::string &path);
+	void open_path(const std::string &path, FileDialogAction action, std::uint8_t version);
+	void load_recent_files();
+	void save_recent_files();
+	void remember_recent_file(const std::string &path);
+	void forget_recent_file(const std::string &path);
 	static void on_file_dialog_closed(void *userdata, const char *const *filelist, int filter);
 	void parseElementChildrenOfElement(std::uint16_t objectID);
 	void parseChildren(std::shared_ptr<isobus::task_controller_object::DeviceElementObject> element);
@@ -108,6 +113,8 @@ private:
 	std::vector<DDOPValidationFinding> validationFindings;
 	std::string lastFileName;
 	std::string windowTitle;
+	std::string recentFilesPath; // Empty when there is no settings folder to keep the list in
+	std::vector<std::string> recentFiles; // Newest first
 	std::string errorFileName;
 	std::string pendingTaskData;
 	std::string taskDataFileName;

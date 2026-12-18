@@ -19,6 +19,7 @@
 #include "isobus/isobus/can_constants.hpp"
 #include "isobus/isobus/isobus_data_dictionary.hpp"
 #include "logsink.hpp"
+#include "recent_files.hpp"
 #include "section_layout.hpp"
 #include "task_data_import.hpp"
 
@@ -143,6 +144,8 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 	// Setup Platform/Renderer backends
 	ImGui_ImplSDL3_InitForOpenGL(lpWindow, lpGLContext);
 	ImGui_ImplOpenGL3_Init(glsl_version);
+
+	load_recent_files();
 
 	// Our state
 	ImVec4 lClearColor = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
@@ -357,6 +360,37 @@ bool DDOPGeneratorGUI::render_menu_bar()
 					show_file_dialog(FileDialogAction::OpenDDOP, 4);
 				}
 				ImGui::EndMenu();
+			}
+			if (ImGui::BeginMenu("Open Recent", (nullptr == fileDialogHandoff) && !recentFiles.empty()))
+			{
+				std::string chosenFile;
+
+				for (std::size_t i = 0; i < recentFiles.size(); i++)
+				{
+					const std::string fileName = recentFiles[i].substr(recentFiles[i].find_last_of("/\\") + 1);
+
+					// The index keeps two files of the same name in different folders apart
+					if (ImGui::MenuItem((fileName + "##" + std::to_string(i)).c_str()))
+					{
+						chosenFile = recentFiles[i];
+					}
+					if (ImGui::IsItemHovered())
+					{
+						ImGui::SetTooltip("%s", recentFiles[i].c_str());
+					}
+				}
+				ImGui::Separator();
+				if (ImGui::MenuItem("Clear List"))
+				{
+					recentFiles.clear();
+					save_recent_files();
+				}
+				ImGui::EndMenu();
+
+				if (!chosenFile.empty())
+				{
+					open_path(chosenFile, FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
+				}
 			}
 			if (ImGui::BeginMenu("Import ISOXML", nullptr == fileDialogHandoff))
 			{
@@ -665,13 +699,6 @@ void DDOPGeneratorGUI::show_file_dialog(FileDialogAction action, std::uint8_t ve
 
 void DDOPGeneratorGUI::open_dropped_file(const std::string &path)
 {
-	// A drop while a dialog, the save modal or any popup is open would swap the pool out from under it.
-	// When several files are dropped at once, the first one is opened and the rest are ignored.
-	if ((nullptr != fileDialogHandoff) || saveModal || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
-	{
-		return;
-	}
-
 	const std::size_t nameStart = path.find_last_of("/\\") + 1; // npos + 1 is 0
 	const std::size_t dot = path.find_last_of('.');
 	std::string extension = ((std::string::npos != dot) && (dot > nameStart)) ? path.substr(dot + 1) : "";
@@ -683,19 +710,77 @@ void DDOPGeneratorGUI::open_dropped_file(const std::string &path)
 	if ("xml" == extension)
 	{
 		// Read at the version File > New uses, as there is no menu here to pick one
-		fileDialogAction = FileDialogAction::ImportTaskData;
-		fileDialogVersion = isobus::DeviceDescriptorObjectPool::get_max_supported_task_controller_version();
+		open_path(path, FileDialogAction::ImportTaskData, isobus::DeviceDescriptorObjectPool::get_max_supported_task_controller_version());
 	}
 	else
 	{
-		fileDialogAction = FileDialogAction::OpenDDOP;
-		fileDialogVersion = DETECT_TC_VERSION;
+		open_path(path, FileDialogAction::OpenDDOP, DETECT_TC_VERSION);
+	}
+}
+
+void DDOPGeneratorGUI::open_path(const std::string &path, FileDialogAction action, std::uint8_t version)
+{
+	// Opening while a dialog, the save modal or any popup is open would swap the pool out from under it.
+	// When several files are dropped at once, the first one is opened and the rest are ignored.
+	if ((nullptr != fileDialogHandoff) || saveModal || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
+	{
+		return;
 	}
 
 	// Handed over like a dialog result, so it goes through the same checks and error popups
+	fileDialogAction = action;
+	fileDialogVersion = version;
 	fileDialogHandoff = std::make_shared<FileDialogHandoff>();
 	fileDialogHandoff->path = path;
 	fileDialogHandoff->done = true;
+}
+
+void DDOPGeneratorGUI::load_recent_files()
+{
+	char *preferencesFolder = SDL_GetPrefPath("Open-Agriculture", "AgIsoDDOPGenerator");
+
+	if (nullptr == preferencesFolder)
+	{
+		LOG_WARNING("[DDOP]: No settings folder, so recent files are not kept: %s", SDL_GetError());
+		return;
+	}
+	recentFilesPath = std::string(preferencesFolder) + "recent_files.txt";
+	SDL_free(preferencesFolder);
+
+	std::size_t fileSize = 0;
+	auto fileData = static_cast<char *>(SDL_LoadFile(recentFilesPath.c_str(), &fileSize));
+
+	if (nullptr != fileData)
+	{
+		recentFiles = parse_recent_files(std::string(fileData, fileSize));
+		SDL_free(fileData);
+	}
+}
+
+void DDOPGeneratorGUI::save_recent_files()
+{
+	const std::string text = format_recent_files(recentFiles);
+
+	if (!recentFilesPath.empty() && !SDL_SaveFile(recentFilesPath.c_str(), text.data(), text.size()))
+	{
+		LOG_WARNING("[DDOP]: Could not save the recent files list: %s", SDL_GetError());
+	}
+}
+
+void DDOPGeneratorGUI::remember_recent_file(const std::string &path)
+{
+	recentFiles = add_recent_file(recentFiles, path);
+	save_recent_files();
+}
+
+void DDOPGeneratorGUI::forget_recent_file(const std::string &path)
+{
+	// A listed file that is gone or no longer a DDOP comes off the list
+	if (recentFiles.end() != std::find(recentFiles.begin(), recentFiles.end(), path))
+	{
+		recentFiles = remove_recent_file(recentFiles, path);
+		save_recent_files();
+	}
 }
 
 void DDOPGeneratorGUI::on_file_dialog_closed(void *userdata, const char *const *filelist, int)
@@ -797,6 +882,7 @@ void DDOPGeneratorGUI::render_open_file_menu()
 				}
 				else
 				{
+					forget_recent_file(selectedFileToRead);
 					ImGui::OpenPopup("Error Loading DDOP");
 				}
 			}
@@ -830,9 +916,11 @@ void DDOPGeneratorGUI::render_open_file_menu()
 					selectedObjectID = 0xFFFF;
 					currentPoolValid = true;
 					lastFileName = selectedFileToRead;
+					remember_recent_file(selectedFileToRead);
 				}
 				else
 				{
+					forget_recent_file(selectedFileToRead);
 					ImGui::OpenPopup("Error Loading DDOP");
 				}
 			}
@@ -2480,6 +2568,7 @@ bool DDOPGeneratorGUI::save_ddop(const std::string &path)
 	if (retVal)
 	{
 		lastFileName = path;
+		remember_recent_file(path);
 	}
 	return retVal;
 }
