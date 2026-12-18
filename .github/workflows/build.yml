@@ -107,3 +107,21 @@ jobs:
       - name: Run tests
         run: ctest --test-dir build --output-on-failure
 
+  firmware_loader_example:
+    name: Firmware Loader Example
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Compile with no CAN driver
+        run: |
+          cmake -S examples/firmware_loader -B build-none -DCAN_DRIVER=None -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-none --target firmware_loader
+      - name: Compile with SocketCAN and VirtualCAN
+        run: |
+          cmake -S examples/firmware_loader -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Run the self test against a TC server on a virtual CAN bus
+        run: ctest --test-dir build --output-on-failure
