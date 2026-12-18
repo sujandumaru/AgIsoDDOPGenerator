@@ -50,3 +50,15 @@ add_executable(firmware_loader main.cpp)
 set_target_properties(firmware_loader PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(firmware_loader PRIVATE sprayer_firmware
                                               isobus::HardwareIntegration)
+
+# Runs the sprayer against AgIsoStack++'s TC server, both in this process on one
+# virtual CAN bus, so it needs no hardware
+if("VirtualCAN" IN_LIST CAN_DRIVER)
+  enable_testing()
+  add_executable(firmware_loader_self_test self_test.cpp)
+  set_target_properties(firmware_loader_self_test PROPERTIES CXX_EXTENSIONS OFF)
+  target_link_libraries(firmware_loader_self_test
+                        PRIVATE sprayer_firmware isobus::HardwareIntegration)
+  add_test(NAME firmware_loader_self_test COMMAND firmware_loader_self_test)
+  set_tests_properties(firmware_loader_self_test PROPERTIES TIMEOUT 120)
+endif()
