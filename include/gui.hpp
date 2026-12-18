@@ -68,6 +68,7 @@ private:
 	void render_device_presentation_components(std::shared_ptr<isobus::task_controller_object::DeviceValuePresentationObject> object);
 	void render_save();
 	bool save_ddop(const std::string &path);
+	void remember_opened_pool();
 	bool export_task_data(const std::string &path);
 	void render_all_objects();
 	void on_selected_object_changed(std::shared_ptr<isobus::task_controller_object::Object> newObject);
@@ -95,6 +96,7 @@ private:
 	std::unique_ptr<isobus::DeviceDescriptorObjectPool> currentObjectPool;
 	std::shared_ptr<FileDialogHandoff> fileDialogHandoff; // Set while a dialog is open
 	std::vector<std::uint8_t> loadedIopData;
+	std::vector<std::uint8_t> openedPoolData; // The pool as opened, for the structure label check; empty for a new one
 	char designatorBuffer[129] = { 0 };
 	char softwareVersionBuffer[129] = { 0 };
 	char serialNumberBuffer[129] = { 0 };

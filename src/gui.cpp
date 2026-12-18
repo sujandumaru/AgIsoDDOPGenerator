@@ -313,6 +313,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 				lastFileName.clear();
 				currentObjectPool.reset();
 				currentPoolValid = false;
+				openedPoolData.clear();
 				currentObjectPool = std::make_unique<isobus::DeviceDescriptorObjectPool>();
 
 				currentObjectPool->add_device("New Device",
@@ -388,6 +389,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 				lastFileName.clear();
 				currentObjectPool.reset();
 				currentPoolValid = false;
+				openedPoolData.clear();
 			}
 			if (saveDisabled)
 			{
@@ -414,7 +416,7 @@ bool DDOPGeneratorGUI::render_menu_bar()
 				if ((nullptr != currentObjectPool) && currentPoolValid)
 				{
 					logger.logHistory.clear();
-					validationFindings = validate_ddop(*currentObjectPool);
+					validationFindings = validate_ddop(*currentObjectPool, openedPoolData);
 					shouldShowValidationResults = true;
 				}
 			}
@@ -775,6 +777,7 @@ void DDOPGeneratorGUI::render_open_file_menu()
 						selectedObjectID = 0xFFFF;
 						currentPoolValid = true;
 						lastFileName = selectedFileToRead;
+						remember_opened_pool();
 						opened = true;
 						break;
 					}
@@ -824,6 +827,7 @@ void DDOPGeneratorGUI::render_open_file_menu()
 			selectedObjectID = 0xFFFF;
 			currentPoolValid = true;
 			lastFileName.clear();
+			remember_opened_pool();
 		}
 		else
 		{
@@ -2284,6 +2288,17 @@ static bool write_file(const std::string &path, const void *data, std::size_t si
 		LOG_ERROR("[DDOP]: Could not write \"%s\": %s", path.c_str(), SDL_GetError());
 	}
 	return retVal;
+}
+
+void DDOPGeneratorGUI::remember_opened_pool()
+{
+	// Kept as this stack writes it rather than as read from disk, so an untouched pool compares equal
+	openedPoolData.clear();
+
+	if ((nullptr != currentObjectPool) && (!currentObjectPool->generate_binary_object_pool(openedPoolData)))
+	{
+		openedPoolData.clear();
+	}
 }
 
 bool DDOPGeneratorGUI::save_ddop(const std::string &path)
