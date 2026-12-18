@@ -68,7 +68,8 @@ target_link_libraries(
 enable_testing()
 add_subdirectory(test)
 
-install(TARGETS AgIsoDDOPGenerator RUNTIME DESTINATION bin)
+install(TARGETS AgIsoDDOPGenerator RUNTIME DESTINATION bin
+                                           COMPONENT Application)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   install(FILES packaging/agisoddopgenerator.desktop
@@ -81,4 +82,36 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     FILES packaging/agisoddopgenerator.svg
     DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/mimetypes"
     RENAME application-x-iso11783-ddop.svg)
+endif()
+
+# Windows installer. After building, run `cpack -C Release` in the build
+# directory to get an unsigned NSIS installer with a Start menu entry and an
+# uninstaller. Only the Application component goes in, so AgIsoStack++'s headers
+# and libraries stay out of it.
+if(WIN32)
+  set(CPACK_GENERATOR "NSIS")
+  set(CPACK_VERBATIM_VARIABLES ON)
+  set(CPACK_INSTALL_CMAKE_PROJECTS
+      "${CMAKE_BINARY_DIR};${PROJECT_NAME};Application;/")
+  set(CPACK_PACKAGE_INSTALL_DIRECTORY "AgIsoDDOPGenerator")
+  # A registry key without the version lets a newer installer find and remove
+  # the older one.
+  set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "AgIsoDDOPGenerator")
+  set(CPACK_PACKAGE_EXECUTABLES "AgIsoDDOPGenerator" "AgIsoDDOP Generator")
+  set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+  set(CPACK_NSIS_PACKAGE_NAME "AgIsoDDOP Generator")
+  set(CPACK_NSIS_DISPLAY_NAME "AgIsoDDOP Generator")
+  set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
+  set(CPACK_NSIS_MUI_ICON
+      "${CMAKE_CURRENT_SOURCE_DIR}/res/AgIsoDDOPGenerator.ico")
+  set(CPACK_NSIS_MUI_UNIICON
+      "${CMAKE_CURRENT_SOURCE_DIR}/res/AgIsoDDOPGenerator.ico")
+  set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\AgIsoDDOPGenerator.exe")
+  set(CPACK_NSIS_URL_INFO_ABOUT
+      "https://github.com/Open-Agriculture/AgIsoDDOPGenerator")
+  set(CPACK_NSIS_HELP_LINK
+      "https://github.com/Open-Agriculture/AgIsoDDOPGenerator/issues")
+  set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+  set(CPACK_NSIS_MANIFEST_DPI_AWARE ON)
+  include(CPack)
 endif()
