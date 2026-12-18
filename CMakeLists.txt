@@ -113,5 +113,10 @@ if(WIN32)
       "https://github.com/Open-Agriculture/AgIsoDDOPGenerator/issues")
   set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
   set(CPACK_NSIS_MANIFEST_DPI_AWARE ON)
+  # Double-clicking a .ddop opens it, and the uninstaller removes that again
+  file(READ packaging/windows/file_association_install.nsh
+       CPACK_NSIS_EXTRA_INSTALL_COMMANDS)
+  file(READ packaging/windows/file_association_uninstall.nsh
+       CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS)
   include(CPack)
 endif()
