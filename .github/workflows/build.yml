@@ -30,6 +30,36 @@ jobs:
           name: windows-executable
           path: windows-executable.zip
           if-no-files-found: error
+      - name: Install NSIS
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis --no-progress -y
+            "${env:ProgramFiles(x86)}\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+      - name: Build Installer
+        run: |
+          cpack --config build/CPackConfig.cmake -C Release -B build/installer
+          Move-Item build/installer/AgIsoDDOPGenerator-*.exe windows-installer.exe
+      - name: Test Installer
+        # Silent install, check the files, shortcut and .ddop registration, then silent uninstall
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Start-Process .\windows-installer.exe -ArgumentList '/S' -Wait
+          $dir = "$env:ProgramFiles\AgIsoDDOPGenerator"
+          if (-not (Test-Path "$dir\bin\AgIsoDDOPGenerator.exe")) { throw "AgIsoDDOPGenerator.exe was not installed" }
+          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\AgIsoDDOP Generator\AgIsoDDOP Generator.lnk")) { throw "No Start menu shortcut" }
+          if ((Get-ItemProperty 'HKLM:\Software\Classes\.ddop').'(default)' -ne 'AgIsoDDOPGenerator.ddop') { throw ".ddop is not registered" }
+          $open = (Get-ItemProperty 'HKLM:\Software\Classes\AgIsoDDOPGenerator.ddop\shell\open\command').'(default)'
+          if ($open -ne "`"$dir\bin\AgIsoDDOPGenerator.exe`" `"%1`"") { throw "Unexpected open command: $open" }
+          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+          if (Test-Path "$dir\bin\AgIsoDDOPGenerator.exe") { throw "Uninstall left AgIsoDDOPGenerator.exe behind" }
+          if (Test-Path 'HKLM:\Software\Classes\AgIsoDDOPGenerator.ddop') { throw "Uninstall left the .ddop registration behind" }
+      - name: Upload Installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: windows-installer.exe
+          if-no-files-found: error
 
   macos_build:
     name: MacOS Build
