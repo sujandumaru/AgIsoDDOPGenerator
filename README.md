@@ -1,14 +1,16 @@
 # AgIsoStack DDOP Generator
 
+A free, open source editor for ISOBUS device descriptor object pools (DDOPs), for Windows, Linux and macOS.
+
+![The editor with the example sprayer open: the object tree on the left and the selected boom on the right](docs/images/editor.png)
+
 ## Overview
 
-This program allows you to create, save, load, and edit ISO11783 device descriptor object pools (DDOP) for use with communicating with an ISOBUS task controller.
+Every ISOBUS implement that works with a task controller (TC) describes itself with a DDOP: a binary list of its device elements (the implement, its booms, sections and products), the process data each one reports or accepts, and how those values are shown. The implement uploads it when it connects, and the TC uses it to log, map and control the implement. ISO 11783-10 defines the format.
 
-It is written in C++ and is based on the DDOP objects from [AgIsoStack++](https://github.com/Open-Agriculture/AgIsoStack-plus-plus), with a simple GUI created with [Dear ImGui](https://github.com/ocornut/imgui) on SDL3 and OpenGL 3.
+This program lets you create, open, check and edit a DDOP without writing code, and save it as the binary file an implement uploads. It is written in C++ and uses the DDOP objects from [AgIsoStack++](https://github.com/Open-Agriculture/AgIsoStack-plus-plus), with a GUI made with [Dear ImGui](https://github.com/ocornut/imgui) on SDL3 and OpenGL 3.
 
-When used in combination with AgIsoStack (or any other TC client), it provides an easy way to visualize your DDOP, build a binary version of it, and easily deserialize it back into C++ objects if you want to interact with a DDOP in your own application.
-
-![Main Screen Image](docs/images/example1.png)
+It is for implement and firmware developers who need a DDOP for their ECU, for [AgOpenGPS](https://github.com/AgOpenGPS-Official/AgOpenGPS) and [AOG-TaskController](https://github.com/AgOpenGPS-Official/AOG-TaskController) users who want to see what an implement sent, and for anyone learning how ISOBUS task control describes a machine.
 
 ### Features
 
