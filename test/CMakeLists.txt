@@ -84,14 +84,10 @@ set_tests_properties(agisoddop_info_example_v4
 add_test(NAME agisoddop_unknown_command COMMAND agisoddop frobnicate)
 set_tests_properties(agisoddop_unknown_command PROPERTIES WILL_FAIL true)
 
-# Export both example DDOPs at build time and compile the headers as strict C99
-# and as C++, the way firmware would include them
+# Export both example DDOPs at build time with the agisoddop tool and the CMake
+# helper firmware projects use, then compile the headers as strict C99 and as
+# C++, the way firmware would include them
 enable_language(C)
-
-add_executable(c_export_writer c_export_writer.cpp)
-set_property(TARGET c_export_writer PROPERTY CXX_STANDARD 17)
-set_property(TARGET c_export_writer PROPERTY CXX_STANDARD_REQUIRED true)
-target_link_libraries(c_export_writer PRIVATE ddop_core)
 
 add_custom_target(c_export_header_tests
                   COMMENT "C/C++ header export tests are built")
@@ -102,34 +98,32 @@ foreach(version 3 4)
   else()
     set(EXAMPLE_DDOP "${PROJECT_SOURCE_DIR}/examples/EXAMPLE_V4.ddop")
   endif()
-  set(HEADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/exported_v${version}")
 
-  add_custom_command(
-    OUTPUT "${HEADER_DIR}/example_ddop.h"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${HEADER_DIR}"
-    COMMAND c_export_writer "${EXAMPLE_DDOP}" ${version}
-            "${HEADER_DIR}/example_ddop.h"
-    DEPENDS c_export_writer "${EXAMPLE_DDOP}"
-    COMMENT "Exporting ${EXAMPLE_DDOP} as a version ${version} C header")
-
-  add_executable(c_export_header_c_v${version}_test
-                 c_export_header_test.c "${HEADER_DIR}/example_ddop.h")
+  add_executable(c_export_header_c_v${version}_test c_export_header_test.c)
   set_property(TARGET c_export_header_c_v${version}_test PROPERTY C_STANDARD 99)
   set_property(TARGET c_export_header_c_v${version}_test
                PROPERTY C_STANDARD_REQUIRED true)
   set_property(TARGET c_export_header_c_v${version}_test PROPERTY C_EXTENSIONS
                                                                   false)
-  target_include_directories(c_export_header_c_v${version}_test
-                             PRIVATE "${HEADER_DIR}")
+  agisoddop_export_c_header(
+    c_export_header_c_v${version}_test
+    DDOP "${EXAMPLE_DDOP}"
+    HEADER "exported_c_v${version}/example_ddop.h"
+    TC_VERSION ${version})
 
   add_executable(c_export_header_cpp_v${version}_test
-                 c_export_header_cpp_test.cpp "${HEADER_DIR}/example_ddop.h")
+                 c_export_header_cpp_test.cpp)
   set_property(TARGET c_export_header_cpp_v${version}_test PROPERTY CXX_STANDARD
                                                                     17)
   set_property(TARGET c_export_header_cpp_v${version}_test
                PROPERTY CXX_STANDARD_REQUIRED true)
-  target_include_directories(c_export_header_cpp_v${version}_test
-                             PRIVATE "${HEADER_DIR}")
+  # The C++ header gets its prefix from PREFIX instead of the file name
+  agisoddop_export_c_header(
+    c_export_header_cpp_v${version}_test
+    DDOP "${EXAMPLE_DDOP}"
+    HEADER "exported_cpp_v${version}/example_ddop.h"
+    TC_VERSION ${version}
+    PREFIX "Example DDOP")
   target_link_libraries(c_export_header_cpp_v${version}_test
                         PRIVATE isobus::Isobus isobus::Utility)
 

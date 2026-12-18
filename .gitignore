@@ -33,6 +33,7 @@
 
 # Cmake
 *.cmake
+!/cmake/*.cmake
 Makefile
 *.dir
 *.marks

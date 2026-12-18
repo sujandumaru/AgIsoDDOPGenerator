@@ -89,9 +89,12 @@ set_property(TARGET agisoddop PROPERTY CXX_STANDARD_REQUIRED true)
 target_link_libraries(agisoddop PRIVATE ddop_core)
 
 enable_testing()
+include(cmake/AgIsoDDOPGenerator.cmake)
 add_subdirectory(test)
 
 install(TARGETS AgIsoDDOPGenerator agisoddop RUNTIME DESTINATION bin)
+install(FILES cmake/AgIsoDDOPGenerator.cmake
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/agisoddop/cmake)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   install(FILES packaging/agisoddopgenerator.desktop

@@ -58,3 +58,12 @@ encode:
   output_encoding: utf-8
 misc:
   per_command: {}
+parse:
+  additional_commands:
+    agisoddop_export_c_header:
+      pargs: 1
+      kwargs:
+        DDOP: 1
+        HEADER: 1
+        TC_VERSION: 1
+        PREFIX: 1
