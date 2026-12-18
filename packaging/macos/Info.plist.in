@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>AgIsoDDOP Generator</string>
+	<key>CFBundleExecutable</key>
+	<string>@MACOS_BUNDLE_EXECUTABLE@</string>
+	<key>CFBundleIconFile</key>
+	<string>AgIsoDDOPGenerator</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.open-agriculture.AgIsoDDOPGenerator</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>AgIsoDDOPGenerator</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@MACOS_BUNDLE_VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@MACOS_BUNDLE_VERSION@</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.developer-tools</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>@MACOS_BUNDLE_MINIMUM_SYSTEM@</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright (c) 2022 Adrian Del Grosso. MIT License.</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>ISO 11783 device descriptor object pool</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>AgIsoDDOPGenerator</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>io.github.open-agriculture.ddop</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>io.github.open-agriculture.ddop</string>
+			<key>UTTypeDescription</key>
+			<string>ISO 11783 device descriptor object pool</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeIconFile</key>
+			<string>AgIsoDDOPGenerator</string>
+			<!-- No .iop: AgIsoVirtualTerminal pools share it, and macOS cannot tell them apart by content -->
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ddop</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-iso11783-ddop</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>
