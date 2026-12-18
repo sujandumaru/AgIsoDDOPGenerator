@@ -64,13 +64,26 @@ static bool can_add_device_element_child(const std::shared_ptr<isobus::task_cont
 
 void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 {
+	if (!init(fileToOpen))
+	{
+		return;
+	}
+
+	while (run_frame())
+	{
+	}
+	shutdown();
+}
+
+bool DDOPGeneratorGUI::init(const std::string &fileToOpen)
+{
 	isobus::CANStackLogger::set_can_stack_logger_sink(&logger);
 
 	// Setup SDL
 	if (false == SDL_Init(SDL_INIT_VIDEO))
 	{
 		printf("Error: %s\n", SDL_GetError());
-		return;
+		return false;
 	}
 
 	// Decide GL+GLSL versions
@@ -114,19 +127,19 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 		lWindowWidth = SDL_min(lWindowWidth, lUsableBounds.w * 9 / 10);
 		lWindowHeight = SDL_min(lWindowHeight, lUsableBounds.h * 9 / 10);
 	}
-	SDL_Window *lpWindow = SDL_CreateWindow("AgIsoStack DDOP Generator", lWindowWidth, lWindowHeight, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-	SDL_SetWindowPosition(lpWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+	window = SDL_CreateWindow("AgIsoStack DDOP Generator", lWindowWidth, lWindowHeight, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+	SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 	SDL_Surface *lpIconSurface = SDL_CreateSurfaceFrom(ICON_WIDTH, ICON_HEIGHT, SDL_PIXELFORMAT_RGBA32, const_cast<unsigned char *>(ICON_RGBA), ICON_WIDTH * 4);
 
 	if (nullptr != lpIconSurface)
 	{
-		SDL_SetWindowIcon(lpWindow, lpIconSurface);
+		SDL_SetWindowIcon(window, lpIconSurface);
 		SDL_DestroySurface(lpIconSurface);
 	}
 
-	SDL_ShowWindow(lpWindow);
-	SDL_GLContext lpGLContext = SDL_GL_CreateContext(lpWindow);
-	SDL_GL_MakeCurrent(lpWindow, lpGLContext);
+	SDL_ShowWindow(window);
+	glContext = SDL_GL_CreateContext(window);
+	SDL_GL_MakeCurrent(window, glContext);
 	SDL_GL_SetSwapInterval(1); // Enable vsync
 
 	// Setup Dear ImGui context
@@ -142,13 +155,10 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 	lStyle.FontScaleDpi = lMainScale;
 
 	// Setup Platform/Renderer backends
-	ImGui_ImplSDL3_InitForOpenGL(lpWindow, lpGLContext);
+	ImGui_ImplSDL3_InitForOpenGL(window, glContext);
 	ImGui_ImplOpenGL3_Init(glsl_version);
 
 	load_recent_files();
-
-	// Our state
-	ImVec4 lClearColor = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
 
 	if (!fileToOpen.empty())
 	{
@@ -161,158 +171,167 @@ void DDOPGeneratorGUI::start(const std::string &fileToOpen)
 		fileDialogHandoff->path = std::filesystem::absolute(std::filesystem::u8path(fileToOpen), pathError).u8string();
 		fileDialogHandoff->done = true;
 	}
+	return true;
+}
 
-	// Main loop
+bool DDOPGeneratorGUI::run_frame()
+{
+	const ImVec4 lClearColor = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
+	ImGuiIO &lIO = ImGui::GetIO();
 	bool shouldExit = false;
-	while (false == shouldExit)
+
+	SDL_Event lEvent;
+	while (SDL_PollEvent(&lEvent))
 	{
-		SDL_Event lEvent;
-		while (SDL_PollEvent(&lEvent))
+		ImGui_ImplSDL3_ProcessEvent(&lEvent);
+		if (SDL_EVENT_QUIT == lEvent.type)
 		{
-			ImGui_ImplSDL3_ProcessEvent(&lEvent);
-			if (SDL_EVENT_QUIT == lEvent.type)
-			{
-				shouldExit = true;
-			}
-			if ((SDL_EVENT_WINDOW_CLOSE_REQUESTED == lEvent.type) &&
-			    (lEvent.window.windowID == SDL_GetWindowID(lpWindow)))
-			{
-				shouldExit = true;
-			}
-			if ((SDL_EVENT_DROP_FILE == lEvent.type) && (nullptr != lEvent.drop.data))
-			{
-				open_dropped_file(lEvent.drop.data);
-			}
+			shouldExit = true;
 		}
-
-		// Start the Dear ImGui frame
-		ImGui_ImplOpenGL3_NewFrame();
-		ImGui_ImplSDL3_NewFrame();
-		ImGui::NewFrame();
-
-		// GUI Main Code:
-		bool prevSaveModalState = saveModal;
-		shouldExit |= render_menu_bar();
-		render_open_file_menu();
-
-		if ((saveModal != prevSaveModalState))
+		if ((SDL_EVENT_WINDOW_CLOSE_REQUESTED == lEvent.type) &&
+		    (lEvent.window.windowID == SDL_GetWindowID(window)))
 		{
-			ImGui::OpenPopup("##Save Modal");
+			shouldExit = true;
 		}
-
-		render_save();
-
-		if ((nullptr != currentObjectPool) && currentPoolValid)
+		if ((SDL_EVENT_DROP_FILE == lEvent.type) && (nullptr != lEvent.drop.data))
 		{
-			// A pool is being worked on
-			ImGui::SetNextWindowSize({ lIO.DisplaySize.x, lIO.DisplaySize.y - 20 * ImGui::GetStyle().FontScaleDpi });
-			ImGui::SetNextWindowPos({ 0, 18 * ImGui::GetStyle().FontScaleDpi });
-			ImGui::Begin("DDOP", NULL, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus);
-
-			// Tree child windows
-			{
-				ImGui::BeginChild("ChildL", ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, ImGui::GetContentRegionAvail().y), false);
-				ImGui::SeparatorText("Object Tree");
-				render_object_tree();
-				render_all_objects();
-				ImGui::EndChild();
-
-				ImGui::SameLine();
-
-				ImGui::BeginChild("ChildR", ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y), false);
-				if (0xFFFF != selectedObjectID)
-				{
-					ImGui::SeparatorText("Edit Selected Object");
-					auto selectedObject = currentObjectPool->get_object_by_id(selectedObjectID);
-					if (nullptr != selectedObject)
-					{
-						ImGui::Text("Object Type: ");
-						ImGui::SameLine();
-						ImGui::Text("%s", (get_object_type_string(selectedObject->get_object_type()) + " (" + selectedObject->get_table_id() + ") ").c_str());
-						// In read-only mode the settings are still shown, but nothing in them can be changed.
-						ImGui::BeginDisabled(readOnly);
-						render_current_selected_object_settings(selectedObject);
-						ImGui::EndDisabled();
-						ImGui::Separator();
-						ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.0f, 0.0f, 0.8f));
-						ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.0f, 0.0f, 0.7f));
-						ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 0.0f, 0.0f, 0.6f));
-						const bool isRootElement = is_undeletable_root_element(selectedObject);
-
-						ImGui::BeginDisabled(isRootElement || readOnly);
-						if ((selectedObject->get_object_type() != isobus::task_controller_object::ObjectTypes::Device) &&
-						    ImGui::Button("Delete Object"))
-						{
-							auto deletedElement = std::dynamic_pointer_cast<isobus::task_controller_object::DeviceElementObject>(selectedObject);
-							std::uint16_t idOfDeletedObject = selectedObject->get_object_id();
-							std::uint16_t parentOfDeletedObject = (nullptr != deletedElement) ? deletedElement->get_parent_object() : isobus::NULL_OBJECT_ID;
-
-							currentObjectPool->remove_object_by_id(idOfDeletedObject);
-							prune_references_to_object(idOfDeletedObject, parentOfDeletedObject);
-						}
-						ImGui::EndDisabled();
-
-						if (isRootElement && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-						{
-							ImGui::SetTooltip("This is the device element of type device, the root of the element hierarchy.\nA pool may only have one, so it cannot be deleted while other elements exist.");
-						}
-						ImGui::PopStyleColor(3);
-					}
-				}
-				ImGui::EndChild();
-			}
-
-			ImGui::End();
-
-			if (showSummary)
-			{
-				render_summary();
-			}
-
-			if (showSectionLayout)
-			{
-				ImGui::SetNextWindowSize({ 720, 420 }, ImGuiCond_FirstUseEver);
-				ImGui::SetNextWindowPos({ 80, 80 }, ImGuiCond_FirstUseEver);
-
-				if (ImGui::Begin("Section Layout", &showSectionLayout))
-				{
-					if (render_section_layout(*currentObjectPool, selectedObjectID))
-					{
-						auto selectedObject = currentObjectPool->get_object_by_id(selectedObjectID);
-						if (nullptr != selectedObject)
-						{
-							on_selected_object_changed(selectedObject);
-						}
-					}
-				}
-				ImGui::End();
-			}
-		}
-
-		// Rendering
-		ImGui::Render();
-		glViewport(0, 0, static_cast<int>(lIO.DisplaySize.x), static_cast<int>(lIO.DisplaySize.y));
-		glClearColor(lClearColor.x * lClearColor.w, lClearColor.y * lClearColor.w, lClearColor.z * lClearColor.w, lClearColor.w);
-		glClear(GL_COLOR_BUFFER_BIT);
-		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-
-		SDL_GL_SwapWindow(lpWindow);
-
-		const std::string newWindowTitle = get_window_title();
-		if (newWindowTitle != windowTitle)
-		{
-			windowTitle = newWindowTitle;
-			SDL_SetWindowTitle(lpWindow, windowTitle.c_str());
+			open_dropped_file(lEvent.drop.data);
 		}
 	}
 
+	// Start the Dear ImGui frame
+	ImGui_ImplOpenGL3_NewFrame();
+	ImGui_ImplSDL3_NewFrame();
+	ImGui::NewFrame();
+
+	// GUI Main Code:
+	bool prevSaveModalState = saveModal;
+	shouldExit |= render_menu_bar();
+	render_open_file_menu();
+
+	if ((saveModal != prevSaveModalState))
+	{
+		ImGui::OpenPopup("##Save Modal");
+	}
+
+	render_save();
+
+	if ((nullptr != currentObjectPool) && currentPoolValid)
+	{
+		// A pool is being worked on
+		ImGui::SetNextWindowSize({ lIO.DisplaySize.x, lIO.DisplaySize.y - 20 * ImGui::GetStyle().FontScaleDpi });
+		ImGui::SetNextWindowPos({ 0, 18 * ImGui::GetStyle().FontScaleDpi });
+		ImGui::Begin("DDOP", NULL, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus);
+
+		// Tree child windows
+		{
+			ImGui::BeginChild("ChildL", ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, ImGui::GetContentRegionAvail().y), false);
+			ImGui::SeparatorText("Object Tree");
+			render_object_tree();
+			render_all_objects();
+			ImGui::EndChild();
+
+			ImGui::SameLine();
+
+			ImGui::BeginChild("ChildR", ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y), false);
+			if (0xFFFF != selectedObjectID)
+			{
+				ImGui::SeparatorText("Edit Selected Object");
+				auto selectedObject = currentObjectPool->get_object_by_id(selectedObjectID);
+				if (nullptr != selectedObject)
+				{
+					ImGui::Text("Object Type: ");
+					ImGui::SameLine();
+					ImGui::Text("%s", (get_object_type_string(selectedObject->get_object_type()) + " (" + selectedObject->get_table_id() + ") ").c_str());
+					// In read-only mode the settings are still shown, but nothing in them can be changed.
+					ImGui::BeginDisabled(readOnly);
+					render_current_selected_object_settings(selectedObject);
+					ImGui::EndDisabled();
+					ImGui::Separator();
+					ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.0f, 0.0f, 0.8f));
+					ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 0.0f, 0.0f, 0.7f));
+					ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 0.0f, 0.0f, 0.6f));
+					const bool isRootElement = is_undeletable_root_element(selectedObject);
+
+					ImGui::BeginDisabled(isRootElement || readOnly);
+					if ((selectedObject->get_object_type() != isobus::task_controller_object::ObjectTypes::Device) &&
+					    ImGui::Button("Delete Object"))
+					{
+						auto deletedElement = std::dynamic_pointer_cast<isobus::task_controller_object::DeviceElementObject>(selectedObject);
+						std::uint16_t idOfDeletedObject = selectedObject->get_object_id();
+						std::uint16_t parentOfDeletedObject = (nullptr != deletedElement) ? deletedElement->get_parent_object() : isobus::NULL_OBJECT_ID;
+
+						currentObjectPool->remove_object_by_id(idOfDeletedObject);
+						prune_references_to_object(idOfDeletedObject, parentOfDeletedObject);
+					}
+					ImGui::EndDisabled();
+
+					if (isRootElement && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					{
+						ImGui::SetTooltip("This is the device element of type device, the root of the element hierarchy.\nA pool may only have one, so it cannot be deleted while other elements exist.");
+					}
+					ImGui::PopStyleColor(3);
+				}
+			}
+			ImGui::EndChild();
+		}
+
+		ImGui::End();
+
+		if (showSummary)
+		{
+			render_summary();
+		}
+
+		if (showSectionLayout)
+		{
+			ImGui::SetNextWindowSize({ 720, 420 }, ImGuiCond_FirstUseEver);
+			ImGui::SetNextWindowPos({ 80, 80 }, ImGuiCond_FirstUseEver);
+
+			if (ImGui::Begin("Section Layout", &showSectionLayout))
+			{
+				if (render_section_layout(*currentObjectPool, selectedObjectID))
+				{
+					auto selectedObject = currentObjectPool->get_object_by_id(selectedObjectID);
+					if (nullptr != selectedObject)
+					{
+						on_selected_object_changed(selectedObject);
+					}
+				}
+			}
+			ImGui::End();
+		}
+	}
+
+	// Rendering
+	ImGui::Render();
+	glViewport(0, 0, static_cast<int>(lIO.DisplaySize.x), static_cast<int>(lIO.DisplaySize.y));
+	glClearColor(lClearColor.x * lClearColor.w, lClearColor.y * lClearColor.w, lClearColor.z * lClearColor.w, lClearColor.w);
+	glClear(GL_COLOR_BUFFER_BIT);
+	ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+	SDL_GL_SwapWindow(window);
+
+	const std::string newWindowTitle = get_window_title();
+	if (newWindowTitle != windowTitle)
+	{
+		windowTitle = newWindowTitle;
+		SDL_SetWindowTitle(window, windowTitle.c_str());
+	}
+	return !shouldExit;
+}
+
+void DDOPGeneratorGUI::shutdown()
+{
 	// Cleanup
 	ImGui_ImplOpenGL3_Shutdown();
 	ImGui_ImplSDL3_Shutdown();
 	ImGui::DestroyContext();
 
-	SDL_GL_DestroyContext(lpGLContext);
-	SDL_DestroyWindow(lpWindow);
+	SDL_GL_DestroyContext(glContext);
+	SDL_DestroyWindow(window);
+	glContext = nullptr;
+	window = nullptr;
 	SDL_Quit();
 }
 

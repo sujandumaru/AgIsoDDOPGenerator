@@ -18,11 +18,16 @@
 #include <string>
 #include <vector>
 
+struct SDL_Window;
+struct SDL_GLContextState;
+
 class DDOPGeneratorGUI
 {
 public:
 	DDOPGeneratorGUI() = default;
 
+	/// @brief Opens the window and runs the GUI until it is closed
+	/// @param[in] fileToOpen A DDOP to open at start, or empty for none
 	void start(const std::string &fileToOpen);
 
 private:
@@ -42,6 +47,18 @@ private:
 		SaveDDOP,
 		ExportTaskData
 	};
+
+	/// @brief Sets up SDL, the window, the GL context and Dear ImGui
+	/// @param[in] fileToOpen A DDOP to open at start, or empty for none
+	/// @returns false if the window could not be made
+	bool init(const std::string &fileToOpen);
+
+	/// @brief Handles the pending events and draws one frame
+	/// @returns false once the user has asked to quit
+	bool run_frame();
+
+	/// @brief Tears down what init() set up
+	void shutdown();
 
 	bool render_menu_bar();
 	void render_validation_results();
@@ -100,6 +117,8 @@ private:
 	isobus::LanguageCommandInterface::ForceUnits forceUnitSystem = isobus::LanguageCommandInterface::ForceUnits::Metric;
 	isobus::LanguageCommandInterface::UnitSystem genericUnitSystem = isobus::LanguageCommandInterface::UnitSystem::Metric;
 
+	SDL_Window *window = nullptr;
+	SDL_GLContextState *glContext = nullptr;
 	std::unique_ptr<isobus::DeviceDescriptorObjectPool> currentObjectPool;
 	std::shared_ptr<FileDialogHandoff> fileDialogHandoff; // Set while a dialog is open
 	std::vector<std::uint8_t> loadedIopData;
