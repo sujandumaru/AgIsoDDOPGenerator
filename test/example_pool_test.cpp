@@ -16,18 +16,19 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
 int main(int argc, char **argv)
 {
-	const std::string version = (3 == argc) ? argv[2] : "4";
+	const std::string requestedVersion = (3 == argc) ? argv[2] : "";
 	const bool validArgumentCount = (2 == argc) || (3 == argc);
-	const bool validVersion = ("3" == version) || ("4" == version);
+	const bool validVersion = (2 == argc) || ("3" == requestedVersion) || ("4" == requestedVersion);
 
 	if (!validArgumentCount || !validVersion)
 	{
-		std::fprintf(stderr, "usage: %s <path to .ddop> [task controller version: 3 or 4 (default)]\n", argv[0]);
+		std::fprintf(stderr, "usage: %s <path to .ddop> [task controller version: 3 or 4 (default: the first that loads)]\n", argv[0]);
 		return EXIT_FAILURE;
 	}
 
@@ -43,9 +44,24 @@ int main(int argc, char **argv)
 	                                          std::istreambuf_iterator<char>());
 	std::vector<std::uint8_t> loadedBytes = fileBytes;
 
-	isobus::DeviceDescriptorObjectPool pool(("4" == version) ? 4 : 3);
+	std::unique_ptr<isobus::DeviceDescriptorObjectPool> pool;
+	bool loaded = false;
 
-	if (!pool.deserialize_binary_object_pool(loadedBytes, isobus::NAME(0)))
+	for (std::uint8_t version : { 3, 4 })
+	{
+		if (requestedVersion.empty() || (std::to_string(version) == requestedVersion))
+		{
+			pool = std::make_unique<isobus::DeviceDescriptorObjectPool>(version);
+			loaded = pool->deserialize_binary_object_pool(loadedBytes, isobus::NAME(0));
+		}
+
+		if (loaded)
+		{
+			break;
+		}
+	}
+
+	if (!loaded)
 	{
 		std::fprintf(stderr, "FAIL: %s did not deserialize\n", argv[1]);
 		return EXIT_FAILURE;
@@ -53,7 +69,7 @@ int main(int argc, char **argv)
 
 	std::vector<std::uint8_t> savedBytes;
 
-	if (!pool.generate_binary_object_pool(savedBytes))
+	if (!pool->generate_binary_object_pool(savedBytes))
 	{
 		std::fprintf(stderr, "FAIL: %s loaded but cannot be saved again\n", argv[1]);
 		return EXIT_FAILURE;
@@ -70,11 +86,11 @@ int main(int argc, char **argv)
 	}
 
 	std::string exportedXml;
-	isobus::DeviceDescriptorObjectPool importedPool(pool.get_task_controller_compatibility_level());
+	isobus::DeviceDescriptorObjectPool importedPool(pool->get_task_controller_compatibility_level());
 	std::vector<std::uint8_t> importedBytes;
 	std::string reexportedXml;
 
-	if (!pool.generate_task_data_iso_xml(exportedXml) ||
+	if (!pool->generate_task_data_iso_xml(exportedXml) ||
 	    (1 != list_task_data_devices(exportedXml).size()) ||
 	    !import_task_data_device(exportedXml, 0, importedPool) ||
 	    !importedPool.generate_binary_object_pool(importedBytes) ||
@@ -96,6 +112,9 @@ int main(int argc, char **argv)
 		return EXIT_FAILURE;
 	}
 
-	std::printf("PASS: %u objects, %zu bytes, byte-identical round trip, identical ISOXML round trip\n", pool.size(), savedBytes.size());
+	std::printf("PASS: version %u, %u objects, %zu bytes, byte-identical round trip, identical ISOXML round trip\n",
+	            pool->get_task_controller_compatibility_level(),
+	            pool->size(),
+	            savedBytes.size());
 	return EXIT_SUCCESS;
 }
