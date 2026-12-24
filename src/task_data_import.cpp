@@ -26,7 +26,6 @@
 constexpr std::int64_t MAX_ELEMENT_NUMBER = 4095;
 constexpr std::int64_t MAX_TRIGGER_METHODS = 31;
 constexpr std::int64_t MAX_DECIMALS = 7;
-constexpr std::size_t MAX_SOFTWARE_VERSION_LENGTH = std::numeric_limits<std::uint8_t>::max(); // The serialized length is one byte
 constexpr std::uint8_t LONG_DESIGNATOR_TC_VERSION = 4;
 constexpr std::size_t MAX_DESIGNATOR_CHARACTERS = 32;
 
@@ -64,6 +63,30 @@ static bool read_hex(const tinyxml2::XMLElement &element, const char *attribute,
 	if (valid)
 	{
 		value = std::strtoull(text, nullptr, 16);
+	}
+	return valid || log_invalid_attribute(element, attribute);
+}
+
+// The last 14 digits are the structure label. The digits before them are the extension, which only TC version 4 has.
+static bool read_structure_label(const tinyxml2::XMLElement &element, const char *attribute, std::string &label, std::vector<std::uint8_t> &extension)
+{
+	constexpr std::size_t LABEL_LENGTH = isobus::task_controller_object::DeviceObject::MAX_STRUCTURE_AND_LOCALIZATION_LABEL_LENGTH;
+	constexpr std::size_t MAX_LENGTH = LABEL_LENGTH + isobus::task_controller_object::DeviceObject::MAX_EXTENDED_STRUCTURE_LABEL_LENGTH;
+	const std::string digits = read_text(element, attribute);
+	const bool valid = (0 == (digits.size() % 2)) && ((2 * LABEL_LENGTH) <= digits.size()) && (digits.size() <= (2 * MAX_LENGTH)) &&
+	  (std::string::npos == digits.find_first_not_of("0123456789ABCDEFabcdef"));
+
+	if (valid)
+	{
+		std::vector<std::uint8_t> bytes;
+
+		// ISOXML writes the last byte first.
+		for (std::size_t end = digits.size(); end > 0; end -= 2)
+		{
+			bytes.push_back(static_cast<std::uint8_t>(std::stoul(digits.substr(end - 2, 2), nullptr, 16)));
+		}
+		label.assign(bytes.begin(), bytes.begin() + LABEL_LENGTH);
+		extension.assign(bytes.begin() + LABEL_LENGTH, bytes.end());
 	}
 	return valid || log_invalid_attribute(element, attribute);
 }
@@ -236,22 +259,23 @@ bool import_task_data_device(const std::string &taskData, std::size_t deviceInde
 	}
 
 	std::uint64_t isoName = 0;
-	std::uint64_t structureLabel = 0;
 	std::uint64_t localizationLabel = 0;
+	std::string structureLabel;
+	std::vector<std::uint8_t> extendedStructureLabel;
 	std::string designator;
+	std::string softwareVersion;
 	std::string serialNumber;
 	bool success = (nullptr != device) &&
-	  ((read_text(*device, "C").size() <= MAX_SOFTWARE_VERSION_LENGTH) || log_invalid_attribute(*device, "C")) &&
+	  read_designator(*device, "C", pool, softwareVersion) &&
 	  read_hex(*device, "D", 16, isoName) &&
-	  read_hex(*device, "F", 14, structureLabel) &&
+	  read_structure_label(*device, "F", structureLabel, extendedStructureLabel) &&
 	  read_hex(*device, "G", 14, localizationLabel) &&
 	  read_designator(*device, "B", pool, designator) &&
 	  read_designator(*device, "E", pool, serialNumber);
 
 	if (success)
 	{
-		const std::array<std::uint8_t, 7> structureBytes = to_label(structureLabel);
-		success = pool.add_device(designator, read_text(*device, "C"), serialNumber, std::string(structureBytes.begin(), structureBytes.end()), to_label(localizationLabel), {}, isoName);
+		success = pool.add_device(designator, softwareVersion, serialNumber, structureLabel, to_label(localizationLabel), extendedStructureLabel, isoName);
 	}
 
 	for (auto child = success ? device->FirstChildElement() : nullptr; success && (nullptr != child); child = child->NextSiblingElement())

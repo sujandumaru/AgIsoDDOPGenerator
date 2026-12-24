@@ -296,7 +296,7 @@ static void check_fourth_device(const std::string &taskData)
 	check_presentation(pool, 8201, 0, 1.0f, 0, "<&>");
 }
 
-static bool imports_with_replacement(const std::string &taskData, const std::string &original, const std::string &replacement, std::uint8_t tcVersion)
+static bool import_with_replacement(const std::string &taskData, const std::string &original, const std::string &replacement, isobus::DeviceDescriptorObjectPool &pool)
 {
 	const std::size_t position = taskData.find(original);
 
@@ -308,8 +308,13 @@ static bool imports_with_replacement(const std::string &taskData, const std::str
 
 	std::string editedTaskData = taskData;
 	editedTaskData.replace(position, original.size(), replacement);
+	return import_task_data_device(editedTaskData, 1, pool);
+}
+
+static bool imports_with_replacement(const std::string &taskData, const std::string &original, const std::string &replacement, std::uint8_t tcVersion)
+{
 	isobus::DeviceDescriptorObjectPool editedPool(tcVersion);
-	return import_task_data_device(editedTaskData, 1, editedPool);
+	return import_with_replacement(taskData, original, replacement, editedPool);
 }
 
 static void check_text_limits(const std::string &taskData)
@@ -325,7 +330,6 @@ static void check_text_limits(const std::string &taskData)
 	check(imports_with_replacement(taskData, designator, text(A_UMLAUT, 32), 4), "a 32 character, 64 byte designator imports at TC version 4");
 	check(!imports_with_replacement(taskData, designator, text(A_UMLAUT, 33), 4), "a 33 character, 66 byte designator is rejected at TC version 4");
 	check(imports_with_replacement(taskData, R"(C="0.0000012345")", R"(C="0")", 4), "a scale of 0 imports, because the exporter writes a tiny scale that way");
-	check(imports_with_replacement(taskData, R"(C="2.3.4")", "C=\"" + repeat("x", 255) + "\"", 4), "a 255 byte software version imports");
 }
 
 static void check_rejects(const std::string &taskData)
@@ -334,7 +338,12 @@ static void check_rejects(const std::string &taskData)
 		{ R"(B="5003" C="4")", R"(B="5003" C="9")" },
 		{ R"(B="5003" C="4")", R"(B="5003" C="-1")" },
 		{ R"(B="5003" C="4")", R"(B="5003" C="4x")" },
-		{ R"(F="31323334353637")", R"(F="3132333435363738")" },
+		{ R"(F="31323334353637")", "" },
+		{ R"(F="31323334353637")", R"(F="323334353637")" },
+		{ R"(F="31323334353637")", R"(F="131323334353637")" },
+		{ R"(F="31323334353637")", "F=\"" + repeat("31", 40) + "\"" },
+		{ R"(F="31323334353637")", R"(F="3132333435363G")" },
+		{ R"(F="31323334353637")", R"(F="G131323334353637")" },
 		{ R"(<DPD A="5004")", R"(<DPD A="5002")" },
 		{ R"(C="4" E="1" F="5001")", R"(C="4" E="4096" F="5001")" },
 		{ R"(D="31" E="Work State")", R"(D="32" E="Work State")" },
@@ -380,6 +389,66 @@ static void check_binary_round_trip(isobus::DeviceDescriptorObjectPool &pool, co
 		const auto offset = static_cast<std::size_t>(std::mismatch(binaryPool.begin(), binaryPool.end(), savedBytes.begin(), savedBytes.end()).first - binaryPool.begin());
 		fail(label + ": saving the deserialized binary differs at byte " + std::to_string(offset) + " (" + std::to_string(binaryPool.size()) + " in, " + std::to_string(savedBytes.size()) + " out)");
 	}
+}
+
+static void check_software_version_imports(const std::string &taskData, const std::string &softwareVersion, std::uint8_t tcVersion)
+{
+	const std::string label = "a " + std::to_string(softwareVersion.size()) + " byte software version at TC version " + std::to_string(tcVersion);
+	isobus::DeviceDescriptorObjectPool pool(tcVersion);
+
+	if (!import_with_replacement(taskData, R"(C="2.3.4")", "C=\"" + softwareVersion + "\"", pool))
+	{
+		fail(label + " does not import");
+		return;
+	}
+	check(softwareVersion == get_object<DeviceObject>(pool, 0)->get_software_version(), label + " is unchanged");
+	check_binary_round_trip(pool, label);
+}
+
+static void check_software_version_limits(const std::string &taskData)
+{
+	const std::string original = R"(C="2.3.4")";
+	const std::string bytes33Characters17 = repeat(A_UMLAUT, 16) + "x";
+
+	check_software_version_imports(taskData, repeat("x", 32), 3);
+	check(!imports_with_replacement(taskData, original, "C=\"" + repeat("x", 33) + "\"", 3), "a 33 character software version is rejected at TC version 3");
+	check(!imports_with_replacement(taskData, original, "C=\"" + bytes33Characters17 + "\"", 3), "a 33 byte software version of 17 characters is rejected at TC version 3");
+	check_software_version_imports(taskData, repeat("x", 32), 4);
+	check_software_version_imports(taskData, bytes33Characters17, 4);
+	check(!imports_with_replacement(taskData, original, "C=\"" + repeat("x", 33) + "\"", 4), "a 33 character software version is rejected at TC version 4");
+}
+
+static void check_structure_label_imports(const std::string &taskData, const std::string &digits, std::uint8_t tcVersion, const std::string &structureLabel, const std::vector<std::uint8_t> &extension)
+{
+	const std::string label = "a structure label of " + std::to_string(digits.size()) + " digits at TC version " + std::to_string(tcVersion);
+	isobus::DeviceDescriptorObjectPool pool(tcVersion);
+
+	if (!import_with_replacement(taskData, R"(F="31323334353637")", "F=\"" + digits + "\"", pool))
+	{
+		fail(label + " does not import");
+		return;
+	}
+
+	const auto device = get_object<DeviceObject>(pool, 0);
+	check(structureLabel == device->get_structure_label(), label + ": label bytes");
+	check(extension == device->get_extended_structure_label(), label + ": extension bytes");
+	check_binary_round_trip(pool, label);
+}
+
+static void check_extended_structure_labels(const std::string &taskData)
+{
+	const std::string structureLabel = "\x39\xFE\xFD\xFC\xFB\xFA\xF9";
+	const std::string digits = "E8E7E6E5E4E3E2E1F9FAFBFCFDFE39";
+	const std::vector<std::uint8_t> extension = { 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8 };
+	std::vector<std::uint8_t> longestExtension(32, 0x11);
+	longestExtension.front() = 0x00;
+	longestExtension.back() = 0xFF;
+
+	check_structure_label_imports(taskData, digits, 4, structureLabel, extension);
+	check_structure_label_imports(taskData, "FF" + repeat("11", 30) + "00F9FAFBFCFDFE39", 4, structureLabel, longestExtension);
+
+	// A version 3 file has no field for the extension, but the validator warns about one that is in the pool.
+	check_structure_label_imports(taskData, digits, 3, structureLabel, extension);
 }
 
 static void check_xml_round_trip(isobus::DeviceDescriptorObjectPool &pool, const std::string &label)
@@ -440,6 +509,8 @@ int main(int argc, char **argv)
 	check_fourth_device(taskData);
 	check_rejects(taskData);
 	check_text_limits(taskData);
+	check_software_version_limits(taskData);
+	check_extended_structure_labels(taskData);
 
 	const std::size_t deviceCount = list_task_data_devices(taskData).size();
 	for (std::size_t i = 0; i < deviceCount; i++)
