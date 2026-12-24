@@ -1074,21 +1074,16 @@ void DDOPGeneratorGUI::render_device_settings(std::shared_ptr<isobus::task_contr
 		object->set_serial_number(serial);
 	}
 
-	ImGui::InputText("Structure Label", structureLabelBuffer, IM_ARRAYSIZE(structureLabelBuffer));
-
-	auto structureLabel = std::string(structureLabelBuffer);
-	if (structureLabel != object->get_structure_label())
+	// A label can hold 0x00 bytes, which end the text of an input field, so only an edit may write it back.
+	if (ImGui::InputText("Structure Label", structureLabelBuffer, IM_ARRAYSIZE(structureLabelBuffer)))
 	{
-		object->set_structure_label(structureLabel);
+		object->set_structure_label(structureLabelBuffer);
 	}
 
-	ImGui::InputText("Extended Structure Label", extendedStructureLabelBuffer, IM_ARRAYSIZE(extendedStructureLabelBuffer));
-
-	auto extendedStructureLabel = std::string(extendedStructureLabelBuffer);
-	std::vector<std::uint8_t> convertedLabel(extendedStructureLabel.begin(), extendedStructureLabel.end());
-	if (convertedLabel != object->get_extended_structure_label())
+	if (ImGui::InputText("Extended Structure Label", extendedStructureLabelBuffer, IM_ARRAYSIZE(extendedStructureLabelBuffer)))
 	{
-		object->set_extended_structure_label(convertedLabel);
+		const std::string extendedStructureLabel(extendedStructureLabelBuffer);
+		object->set_extended_structure_label(std::vector<std::uint8_t>(extendedStructureLabel.begin(), extendedStructureLabel.end()));
 	}
 
 	ImGui::InputText("ISO NAME (hex)", hexIsoNameBuffer, IM_ARRAYSIZE(hexIsoNameBuffer));
