@@ -242,6 +242,51 @@ static void check_read_back_sees_a_dropped_field()
 	CHECK(fires(validate_ddop(*truncated), "does not reproduce the same bytes"));
 }
 
+static bool saves_to_the_same_bytes(isobus::DeviceDescriptorObjectPool &pool, isobus::DeviceDescriptorObjectPool &readBack)
+{
+	std::vector<std::uint8_t> savedBytes;
+	std::vector<std::uint8_t> savedAgainBytes;
+
+	return pool.generate_binary_object_pool(savedBytes) &&
+	  readBack.deserialize_binary_object_pool(savedBytes, isobus::NAME(0)) &&
+	  readBack.generate_binary_object_pool(savedAgainBytes) &&
+	  (savedBytes == savedAgainBytes);
+}
+
+static void check_unusual_pools_survive_saving()
+{
+	auto twoRoots = make_clean_pool(3);
+	isobus::DeviceDescriptorObjectPool twoRootsReadBack(3);
+	CHECK(twoRoots->add_device_element("Second root", 1, 0, DeviceElementObject::Type::Function, 5));
+	CHECK(saves_to_the_same_bytes(*twoRoots, twoRootsReadBack));
+
+	auto sharedPresentation = make_clean_pool(3);
+	isobus::DeviceDescriptorObjectPool sharedPresentationReadBack(3);
+	CHECK(sharedPresentation->add_device_process_data("Second process data", 71, 2, 0x00, 0x01, 5));
+	CHECK(sharedPresentation->add_device_property("Property", 1000, 72, 2, 6));
+	auto sharedRoot = std::static_pointer_cast<DeviceElementObject>(sharedPresentation->get_object_by_id(1));
+	sharedRoot->add_reference_to_child_object(5);
+	sharedRoot->add_reference_to_child_object(6);
+	CHECK(saves_to_the_same_bytes(*sharedPresentation, sharedPresentationReadBack));
+
+	auto reservedBits = make_clean_pool(3);
+	isobus::DeviceDescriptorObjectPool reservedBitsReadBack(3);
+	auto processData = std::static_pointer_cast<DeviceProcessDataObject>(reservedBits->get_object_by_id(3));
+	processData->set_properties_bitfield(0xFE);
+	processData->set_trigger_methods_bitfield(0xFF);
+	CHECK(saves_to_the_same_bytes(*reservedBits, reservedBitsReadBack));
+	auto processDataReadBack = std::static_pointer_cast<DeviceProcessDataObject>(reservedBitsReadBack.get_object_by_id(3));
+	CHECK(0xFE == processDataReadBack->get_properties_bitfield());
+	CHECK(0xFF == processDataReadBack->get_trigger_methods_bitfield());
+
+	auto emptyTexts = make_clean_pool(3);
+	isobus::DeviceDescriptorObjectPool emptyTextsReadBack(3);
+	emptyTexts->get_object_by_id(1)->set_designator("");
+	emptyTexts->get_object_by_id(2)->set_designator("");
+	emptyTexts->get_object_by_id(3)->set_designator("");
+	CHECK(saves_to_the_same_bytes(*emptyTexts, emptyTextsReadBack));
+}
+
 // Every warning rule fires at least once, so none of them is dead code
 static void check_every_warning_fires()
 {
@@ -289,6 +334,7 @@ int main(int argc, char **argv)
 	check_scale_outside_range_is_reported();
 	check_several_elements_under_the_device_object_are_silent();
 	check_read_back_sees_a_dropped_field();
+	check_unusual_pools_survive_saving();
 	check_every_warning_fires();
 
 	// Pool files given on the command line are checked too, for real vendor DDOPs that cannot be redistributed here
